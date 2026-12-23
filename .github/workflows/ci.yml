@@ -8,12 +8,13 @@ on:
 permissions:
   contents: read
 
+defaults:
+  run:
+    working-directory: plugin
+
 jobs:
   windows:
     runs-on: windows-latest
-    defaults:
-      run:
-        working-directory: plugin
     steps:
       - uses: actions/checkout@v6
       - run: cargo fmt -- --check
@@ -35,4 +36,49 @@ jobs:
       - uses: actions/upload-artifact@v7
         with:
           name: vlc-pip-windows-x64
+          path: package
+
+  macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v6
+      - run: rustup target add x86_64-apple-darwin aarch64-apple-darwin
+      - run: cargo clippy --all-targets -- -D warnings
+      - run: cargo test
+      - run: cargo build --release --target x86_64-apple-darwin --target aarch64-apple-darwin
+      - name: Stage package
+        working-directory: .
+        run: |
+          mkdir -p 'package/Application Support/vlc-pip' package/LaunchAgents
+          lipo -create plugin/target/*-apple-darwin/release/*.dylib -output 'package/Application Support/vlc-pip/libpip_plugin.dylib'
+          cp macos/*.plist package/LaunchAgents
+          cp LICENSE 'package/Application Support/vlc-pip'
+          tar -czf vlc-pip-macos.tar.gz -C package 'Application Support' LaunchAgents
+      - uses: actions/upload-artifact@v7
+        with:
+          name: vlc-pip-macos
+          path: vlc-pip-macos.tar.gz
+
+  linux:
+    strategy:
+      matrix:
+        include:
+          - { runner: ubuntu-22.04, name: x64 }
+          - { runner: ubuntu-22.04-arm, name: arm64 }
+    runs-on: ${{ matrix.runner }} # an old one, because the plugin needs at least its glibc
+    steps:
+      - uses: actions/checkout@v6
+      - run: rustup update stable
+      - run: cargo clippy --all-targets -- -D warnings
+      - run: cargo test
+      - run: cargo build --release
+      - name: Stage package
+        working-directory: .
+        run: |
+          mkdir package
+          cp plugin/target/release/*.so package/libpip_plugin.so
+          cp lua/extensions/pip.lua LICENSE package
+      - uses: actions/upload-artifact@v7
+        with:
+          name: vlc-pip-linux-${{ matrix.name }}
           path: package

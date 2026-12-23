@@ -1,6 +1,6 @@
 //! The floating window. It lives on its own thread; VLC's threads reach it by message.
 use std::cell::Cell;
-use std::ffi::{c_char, c_int, c_void};
+use std::ffi::{VaList, c_char, c_int, c_void};
 use std::mem::zeroed;
 use std::ptr::{null, null_mut};
 use std::sync::OnceLock;
@@ -90,12 +90,19 @@ pub fn is_active() -> bool {
     ACTIVE.load(Relaxed)
 }
 
-pub fn remember_fullscreen(on: bool) {
-    FULLSCREEN.store(on, Relaxed);
+/// `None` leaves the request to Qt.
+pub unsafe fn control(_: *mut vlc::Window, query: c_int, mut args: VaList) -> Option<c_int> {
+    if matches!(query, vlc::SET_SIZE | vlc::SET_FULLSCREEN) && is_active() {
+        return Some(vlc::FAILURE);
+    }
+    if query == vlc::SET_FULLSCREEN {
+        FULLSCREEN.store(args.next_arg::<c_int>() != 0, Relaxed);
+    }
+    None
 }
 
-pub fn attach(window: *mut vlc::Window, qt: HWND, fullscreen: bool) -> HWND {
-    remember_fullscreen(fullscreen);
+pub unsafe fn attach(window: *mut vlc::Window, qt: HWND, fullscreen: bool) -> Option<HWND> {
+    FULLSCREEN.store(fullscreen, Relaxed);
     let pip = *PIP_WINDOW.get_or_init(|| {
         let (sender, receiver) = std::sync::mpsc::channel();
         std::thread::spawn(move || unsafe {
@@ -107,14 +114,13 @@ pub fn attach(window: *mut vlc::Window, qt: HWND, fullscreen: bool) -> HWND {
             }
         });
         let pip = receiver.recv().unwrap_or(0);
-        unsafe {
-            let core = (*window).obj.libvlc;
-            vlc::var_Create(core, c"pip-toggle".as_ptr(), vlc::VAR_VOID);
-            vlc::var_AddCallback(core, c"pip-toggle".as_ptr(), toggle_requested, null_mut());
-        }
+        let core = (*window).obj.libvlc;
+        vlc::var_Create(core, c"pip-toggle".as_ptr(), vlc::VAR_VOID);
+        vlc::var_AddCallback(core, c"pip-toggle".as_ptr(), toggle_requested, null_mut());
         pip
     });
-    unsafe { SendMessageW(pip as HWND, ATTACH, window as usize, qt as isize) as HWND }
+    let frame = SendMessageW(pip as HWND, ATTACH, window as usize, qt as isize) as HWND;
+    (!frame.is_null()).then_some(frame)
 }
 
 pub fn detach() {
@@ -294,8 +300,7 @@ impl Pip {
 
     unsafe fn fill(&self) {
         if let Some(Video { frame, .. }) = self.video.get() {
-            let RECT { right, bottom, .. } = client_rect(GetParent(frame));
-            SetWindowPos(frame, null_mut(), 0, 0, right, bottom, SWP_NOZORDER | SWP_NOACTIVATE);
+            place(frame, &client_rect(GetParent(frame)));
         }
     }
 
@@ -309,7 +314,7 @@ impl Pip {
         };
         self.video_seen.set(now);
         self.main.set(GetAncestor(video.qt, GA_ROOT));
-        hold_fullscreen(video.window);
+        vlc::hold_fullscreen((*video.window).obj.parent, FULLSCREEN.load(Relaxed));
         hide(self.main.get());
         if GetCapture() != pip {
             self.follow_shape(pip, video.frame);
@@ -459,22 +464,6 @@ unsafe fn show(main: HWND) {
 
 unsafe fn is_hidden(main: HWND) -> bool {
     GetWindowRgnBox(main, &mut zeroed()) == NULLREGION
-}
-
-/// VLC flips its `fullscreen` variables before asking, so a refusal leaves them wrong.
-unsafe fn hold_fullscreen(window: *mut vlc::Window) {
-    let wanted = i64::from(FULLSCREEN.load(Relaxed));
-    let name = c"fullscreen".as_ptr();
-    let mut object = (*window).obj.parent;
-    while !object.is_null() {
-        let mut value = 0;
-        if vlc::var_GetChecked(object, name, vlc::VAR_BOOL, &mut value) == vlc::SUCCESS
-            && value & 1 != wanted
-        {
-            vlc::var_SetChecked(object, name, vlc::VAR_BOOL, wanted);
-        }
-        object = (*object).parent;
-    }
 }
 
 /// VLC sizes this window to exactly the picture, without bars.

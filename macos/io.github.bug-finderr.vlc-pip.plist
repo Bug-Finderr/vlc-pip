@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Tells VLC where the plugin is. macOS refuses to open a VLC with files added inside it. -->
+<plist version="1.0">
+<dict>
+	<key>Label</key>
+	<string>io.github.bug-finderr.vlc-pip</string>
+	<key>ProgramArguments</key>
+	<array>
+		<string>/bin/sh</string>
+		<string>-c</string>
+		<string>launchctl setenv VLC_PLUGIN_PATH "$HOME/Library/Application Support/vlc-pip"</string>
+	</array>
+	<key>RunAtLoad</key>
+	<true/>
+</dict>
+</plist>

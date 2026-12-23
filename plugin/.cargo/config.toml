@@ -1,3 +1,7 @@
 # Windows does not ship the Visual C++ runtime, so the plugin carries it.
 [target.x86_64-pc-windows-msvc]
 rustflags = ["-C", "target-feature=+crt-static"]
+
+# VLC has its own libvlccore loaded by the time it loads a plugin.
+[target.'cfg(target_os = "macos")']
+rustflags = ["-C", "link-args=-undefined dynamic_lookup"]
