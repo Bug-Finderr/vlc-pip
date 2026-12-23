@@ -1,4 +1,4 @@
-//! `%APPDATA%\vlc\pip\config.txt`: one line such as `w=640 c=br m=16`.
+//! `%APPDATA%\vlc\pip.txt`: one line such as `w=640 c=br m=16`.
 use std::path::PathBuf;
 
 use crate::geometry::Corner;
@@ -45,5 +45,5 @@ impl std::fmt::Display for Config {
 }
 
 fn path() -> Option<PathBuf> {
-    Some(PathBuf::from(std::env::var_os("APPDATA")?).join(r"vlc\pip\config.txt"))
+    Some(PathBuf::from(std::env::var_os("APPDATA")?).join(r"vlc\pip.txt"))
 }

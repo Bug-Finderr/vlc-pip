@@ -1,12 +1,12 @@
-//! Drives the installed VLC 3 with the release build and checks what a user would see.
+//! Drives a copy of the installed VLC 3 with the release build and checks what a user would see.
 //! `real_input` moves the real mouse, so it only runs with `--ignored`.
 mod desktop;
 
 use std::io::{Read, Write};
 use std::net::TcpStream;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::{Child, Command};
-use std::sync::{Mutex, MutexGuard};
+use std::sync::{LazyLock, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
 use desktop::*;
@@ -34,21 +34,16 @@ impl Vlc {
         let turn = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
         let home = std::env::temp_dir().join("vlc-pip-test");
         let _ = std::fs::remove_dir_all(&home);
-        let plugins = home.join(r"vlc\pip");
-        std::fs::create_dir_all(&plugins).unwrap();
-        let dll = concat!(env!("CARGO_MANIFEST_DIR"), "/target/release/libpip_plugin.dll");
-        std::fs::copy(dll, plugins.join("libpip_plugin.dll")).unwrap();
+        std::fs::create_dir_all(home.join("vlc")).unwrap();
 
         let layout =
             PathBuf::from(std::env::var("APPDATA").unwrap()).join(r"vlc\vlc-qt-interface.ini");
         let saved = std::fs::read(&layout).ok();
         let port = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
-        let vlc = std::env::var("VLC_EXE")
-            .unwrap_or_else(|_| r"C:\Program Files\VideoLAN\VLC\vlc.exe".into());
-        let mut command = Command::new(vlc);
+        static VLC: LazyLock<PathBuf> = LazyLock::new(copy_of_vlc);
+        let mut command = Command::new(VLC.join("vlc.exe"));
         command
             .env("APPDATA", &home)
-            .env("VLC_PLUGIN_PATH", &plugins)
             .arg(format!("--config={}", home.join("vlcrc").display()))
             .arg(format!("--rc-host=127.0.0.1:{port}"))
             .args(["--extraintf=oldrc", "--rc-quiet", "--no-crashdump", "--no-one-instance"])
@@ -151,6 +146,26 @@ impl Drop for Vlc {
             let _ = std::fs::write(path, saved);
         }
     }
+}
+
+/// VLC with the plugin added the way the README says.
+fn copy_of_vlc() -> PathBuf {
+    let plugin = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let vlc = plugin.join(r"target\vlc");
+    let installed = std::env::var("VLC_DIR").unwrap_or(r"C:\Program Files\VideoLAN\VLC".into());
+    let copied = Command::new("robocopy")
+        .args([installed.as_ref(), vlc.as_os_str()])
+        .args(["/MIR", "/MT", "/NJH", "/NJS", "/NFL", "/NDL", "/NP"])
+        .status()
+        .unwrap();
+    assert!(copied.code().is_some_and(|code| code < 8), "copying VLC failed");
+    for (from, to) in [
+        (r"target\release\libpip_plugin.dll", r"plugins\video_output\libpip_plugin.dll"),
+        (r"..\lua\extensions\pip.lua", r"lua\extensions\pip.lua"),
+    ] {
+        std::fs::copy(plugin.join(from), vlc.join(to)).unwrap();
+    }
+    vlc
 }
 
 fn eventually(what: &str, mut happened: impl FnMut() -> bool) {

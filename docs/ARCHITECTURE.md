@@ -37,7 +37,7 @@ Entering PiP moves the frame to the floating window and leaving moves it back. T
 
 ## Facts worth knowing
 
-- VLC finds plugins outside its own folder only through the `VLC_PLUGIN_PATH` environment variable, which it cannot read if it holds non-ASCII letters. The installer sets it for the user, in short 8.3 form when needed.
+- The plugin goes in VLC's own folder. The other way in, the `VLC_PLUGIN_PATH` variable, reaches only programs started after it was set, so a VLC opened from a running browser would have no PiP. VLC's updater removes only the files it installed itself, so the plugin outlives updates.
 - All 3.0.x versions share one plugin ABI. VLC 4 has a different one and draws video without a child window, so it needs a new plugin.
 - The plugin runs inside VLC: a panic or a bad pointer closes VLC. Window calls stay on the floating window's own thread, which Qt's thread reaches only by posting.
 - With `--vout=gl` on AMD graphics, VLC 3.0.24 sometimes crashes on exit after its window was resized. It does so without this plugin too.
@@ -47,7 +47,7 @@ Entering PiP moves the frame to the floating window and leaving moves it back. T
 ```powershell
 cd plugin
 cargo build --release
-cargo test                        # drives the installed VLC 3 on this desktop
+cargo test                        # drives a copy of the installed VLC 3 on this desktop
 cargo test -- --include-ignored   # also moves the real mouse, so hands off
 ```
 

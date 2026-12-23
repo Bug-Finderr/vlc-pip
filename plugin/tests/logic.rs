@@ -64,9 +64,9 @@ fn corners_place_and_find_themselves() {
 }
 
 #[test]
-fn config_survives_v2_files_and_bad_values() {
-    let v2 = Config::parse("w=640 h=360 c=tr");
-    assert_eq!(v2, Config { width: 640, corner: Corner::TopRight, margin: 16 });
-    assert_eq!(Config::parse(&v2.to_string()), v2);
+fn config_reads_back_and_survives_bad_values() {
+    let config = Config { width: 640, corner: Corner::TopRight, margin: 8 };
+    assert_eq!(Config::parse(&config.to_string()), config);
+    assert_eq!(Config::parse("w=640"), Config { width: 640, ..Config::DEFAULT });
     assert_eq!(Config::parse("w=0 m=x c=?"), Config::DEFAULT);
 }

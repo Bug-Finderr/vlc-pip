@@ -10,13 +10,12 @@ On macOS 14+, a separate menu-bar app mirrors VLC video into the system Picture 
 
 ## Install on Windows
 
-You need Windows 10 or 11 and the 64-bit VLC 3. Close VLC, download and extract the [latest release](https://github.com/Bug-Finderr/vlc-pip/releases), then run this in its folder:
+You need Windows 10 or 11 and the 64-bit VLC 3.
 
-```powershell
-powershell -ExecutionPolicy Bypass -File scripts\install.ps1
-```
+1. Close VLC, then download and extract the [latest release](https://github.com/Bug-Finderr/vlc-pip/releases).
+2. Copy its `plugins` and `lua` folders into VLC's folder, usually `C:\Program Files\VideoLAN\VLC`. They merge with the ones there, and Windows asks for permission once.
 
-No admin rights are needed, and it replaces version 2 if you have it. In a source checkout the same command builds the plugin first, which needs the Rust MSVC toolchain. To remove it, close VLC and run the same command with `scripts\uninstall.ps1`.
+It keeps working after VLC updates. To remove it, close VLC and delete `plugins\video_output\libpip_plugin.dll` and `lua\extensions\pip.lua` from the same folder.
 
 ## Use
 
@@ -27,7 +26,7 @@ No admin rights are needed, and it replaces version 2 if you have it. In a sourc
 
 The window takes the shape of each video in the playlist and closes when nothing is playing. F and double-click do not go fullscreen while it floats.
 
-The size and the nearest corner are remembered in `%APPDATA%\vlc\pip\config.txt`, for example `w=640 c=br m=16`: the width, the corner (`tl`, `tr`, `bl`, `br`) and the gap to the screen edge.
+The size and the nearest corner are remembered in `%APPDATA%\vlc\pip.txt`, for example `w=640 c=br m=16`: the width, the corner (`tl`, `tr`, `bl`, `br`) and the gap to the screen edge.
 
 If two VLC windows play at once, Ctrl+Alt+P belongs to the one that started first. The menu works in both.
 
