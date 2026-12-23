@@ -4,31 +4,44 @@ use std::time::Duration;
 
 use windows_sys::Win32::Foundation::{HWND, LPARAM, RECT};
 use windows_sys::Win32::Graphics::Gdi::*;
+use windows_sys::Win32::UI::HiDpi::*;
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::*;
 use windows_sys::Win32::UI::WindowsAndMessaging::*;
 use windows_sys::core::BOOL;
 
-pub fn window_of(process: u32, class: &str) -> HWND {
-    struct Search<'a>(u32, &'a str, HWND);
+/// The first match among a window's children, or among all top-level windows for null.
+fn find(parent: HWND, wanted: &dyn Fn(HWND) -> bool) -> HWND {
+    type Search<'a> = (&'a dyn Fn(HWND) -> bool, HWND);
     unsafe extern "system" fn check(window: HWND, search: LPARAM) -> BOOL {
-        unsafe {
-            let search = &mut *(search as *mut Search);
-            let (mut owner, mut class, mut title) = (0, [0; 64], [0; 256]);
-            GetWindowThreadProcessId(window, &mut owner);
-            let length = GetClassNameW(window, class.as_mut_ptr(), 64) as usize;
-            let titled = GetWindowTextW(window, title.as_mut_ptr(), 256) > 0;
-            let found = owner == search.0
-                && titled
-                && String::from_utf16_lossy(&class[..length]) == search.1;
-            if found {
-                search.2 = window;
-            }
-            i32::from(!found)
+        let search = unsafe { &mut *(search as *mut Search) };
+        let found = (search.0)(window);
+        if found {
+            search.1 = window;
         }
+        i32::from(!found)
     }
-    let mut search = Search(process, class, std::ptr::null_mut());
-    unsafe { EnumWindows(Some(check), &raw mut search as LPARAM) };
-    search.2
+    let mut search: Search = (wanted, std::ptr::null_mut());
+    unsafe { EnumChildWindows(parent, Some(check), &raw mut search as LPARAM) };
+    search.1
+}
+
+fn class_of(window: HWND) -> String {
+    let mut name = [0; 64];
+    let length = unsafe { GetClassNameW(window, name.as_mut_ptr(), 64) } as usize;
+    String::from_utf16_lossy(&name[..length])
+}
+
+pub fn window_of(process: u32, class: &str) -> HWND {
+    find(std::ptr::null_mut(), &|window| {
+        let mut owner = 0;
+        unsafe { GetWindowThreadProcessId(window, &mut owner) };
+        let titled = unsafe { GetWindowTextLengthW(window) } > 0;
+        owner == process && titled && class_of(window) == class
+    })
+}
+
+pub fn child_of(parent: HWND, class: &str) -> HWND {
+    find(parent, &|window| class_of(window) == class)
 }
 
 pub fn visible(window: HWND) -> bool {
@@ -67,6 +80,11 @@ pub fn work_area(window: HWND) -> RECT {
         GetMonitorInfoW(MonitorFromWindow(window, MONITOR_DEFAULTTONEAREST), &mut info);
         info.rcWork
     }
+}
+
+/// Without this, Windows gives scaled-down positions on a scaled display.
+pub fn see_real_pixels() {
+    unsafe { SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2) };
 }
 
 pub fn screen() -> (i32, i32) {

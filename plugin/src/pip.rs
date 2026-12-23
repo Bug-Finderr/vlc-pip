@@ -8,7 +8,8 @@ use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 
 use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
 use windows_sys::Win32::Graphics::Dwm::{
-    DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_ROUND, DwmSetWindowAttribute,
+    DWM_CLOAKED_SHELL, DWMWA_CLOAKED, DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_ROUND,
+    DwmGetWindowAttribute, DwmSetWindowAttribute,
 };
 use windows_sys::Win32::Graphics::Gdi::{
     BLACK_BRUSH, CreateRectRgn, GetMonitorInfoW, GetStockObject, GetWindowRgnBox,
@@ -36,7 +37,10 @@ const REFILL: u32 = WM_APP + 3;
 
 const FRAME_CLASS: PCWSTR = w!("VlcPipFrame");
 
-const TIMER_MS: u32 = 100;
+const TICK: usize = 0;
+const TICK_MS: u32 = 100;
+const RETRY_HOTKEY: usize = 1;
+const RETRY_HOTKEY_MS: u32 = 1000;
 /// Longer than the gap between two playlist items.
 const NO_VIDEO_MS: u32 = 1500;
 const CURSOR_IDLE_MS: u32 = 1500;
@@ -191,10 +195,11 @@ unsafe extern "system" fn window_proc(pip: HWND, message: u32, wp: WPARAM, lp: L
             TOGGLE | WM_HOTKEY => state.enter(pip),
             REFILL => state.fill(),
             WM_SIZE => state.fill(),
+            WM_TIMER if wp == RETRY_HOTKEY => claim_hotkey(pip),
             WM_TIMER if is_active() => state.tick(pip),
             WM_TIMER if is_hidden(state.main.get()) => show(state.main.get()),
             WM_TIMER => {
-                KillTimer(pip, 0);
+                KillTimer(pip, TICK);
             }
             WM_CLOSE if is_active() => state.leave(pip, true),
             WM_CLOSE => {}
@@ -203,7 +208,7 @@ unsafe extern "system" fn window_proc(pip: HWND, message: u32, wp: WPARAM, lp: L
             WM_NCLBUTTONDOWN | WM_NCLBUTTONDBLCLK => state.press(pip, wp, lp),
             WM_NCRBUTTONDOWN => {}
             WM_NCRBUTTONUP => {
-                SetForegroundWindow(state.main.get());
+                focus(state.main.get());
                 vlc::var_SetChecked(state.core.get(), c"intf-popupmenu".as_ptr(), vlc::VAR_BOOL, 1);
             }
             WM_MOUSEWHEEL => state.scroll(i32::from((wp >> 16) as i16)),
@@ -241,7 +246,7 @@ impl Pip {
         );
         self.core.set((*window).obj.libvlc);
         self.video.set(Some(Video { window, qt, frame }));
-        RegisterHotKey(pip, 0, MOD_CONTROL | MOD_ALT | MOD_NOREPEAT, u32::from(b'P'));
+        claim_hotkey(pip);
         frame
     }
 
@@ -250,7 +255,7 @@ impl Pip {
             DestroyWindow(video.frame);
         }
         if !is_active() {
-            UnregisterHotKey(pip, 0);
+            release_hotkey(pip);
         }
     }
 
@@ -274,7 +279,7 @@ impl Pip {
         self.fill();
         ShowWindow(pip, SW_SHOWNOACTIVATE);
         hide(main);
-        SetTimer(pip, 0, TIMER_MS, None);
+        SetTimer(pip, TICK, TICK_MS, None);
     }
 
     unsafe fn leave(&self, pip: HWND, activate: bool) {
@@ -285,15 +290,17 @@ impl Pip {
                 SetParent(video.frame, video.qt);
                 self.fill();
             }
-            None => {
-                UnregisterHotKey(pip, 0);
-            }
+            None => release_hotkey(pip),
         }
         let main = self.main.get();
         show(main);
         if activate {
             if IsIconic(main) != 0 {
                 ShowWindowAsync(main, SW_RESTORE);
+            }
+            if IsWindowVisible(main) == 0 {
+                // In the tray. Only VLC itself can bring it back from there.
+                vlc::var_SetChecked(self.core.get(), c"intf-show".as_ptr(), vlc::VAR_BOOL, 1);
             }
             SetForegroundWindow(main);
         }
@@ -359,7 +366,7 @@ impl Pip {
         DefWindowProcW(pip, WM_NCLBUTTONDOWN, area, at);
         self.drag.set(None);
         // VLC's hidden window takes the keyboard, so all its shortcuts work.
-        SetForegroundWindow(self.main.get());
+        focus(self.main.get());
 
         let end = window_rect(pip);
         let resized = end.right - end.left != start.right - start.left;
@@ -408,6 +415,29 @@ impl Pip {
     }
 }
 
+/// Another VLC can hold the hotkey, so this keeps asking until that one lets go.
+unsafe fn claim_hotkey(pip: HWND) {
+    release_hotkey(pip);
+    if RegisterHotKey(pip, 0, MOD_CONTROL | MOD_ALT | MOD_NOREPEAT, u32::from(b'P')) == 0 {
+        SetTimer(pip, RETRY_HOTKEY, RETRY_HOTKEY_MS, None);
+    }
+}
+
+unsafe fn release_hotkey(pip: HWND) {
+    KillTimer(pip, RETRY_HOTKEY);
+    UnregisterHotKey(pip, 0);
+}
+
+/// Gives VLC the keyboard, unless it is on another virtual desktop: Windows would switch there.
+unsafe fn focus(main: HWND) {
+    let mut cloaked = 0u32;
+    let out = (&raw mut cloaked).cast();
+    DwmGetWindowAttribute(main, DWMWA_CLOAKED as u32, out, size_of::<u32>() as u32);
+    if cloaked & DWM_CLOAKED_SHELL == 0 {
+        SetForegroundWindow(main);
+    }
+}
+
 /// An empty region keeps VLC's window able to take the keyboard and show its dialogs,
 /// which a minimized or cloaked window cannot.
 unsafe fn hide(main: HWND) {
@@ -428,7 +458,7 @@ unsafe fn is_hidden(main: HWND) -> bool {
     GetWindowRgnBox(main, &mut zeroed()) == NULLREGION
 }
 
-/// VLC flips its fullscreen switches before asking for a window that was refused.
+/// VLC flips its `fullscreen` variables before asking, so a refusal leaves them wrong.
 unsafe fn hold_fullscreen(window: *mut vlc::Window) {
     let wanted = i64::from(FULLSCREEN.load(Relaxed));
     let name = c"fullscreen".as_ptr();

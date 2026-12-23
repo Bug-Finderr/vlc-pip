@@ -22,7 +22,6 @@ static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
 struct Vlc {
     process: Child,
     main: HWND,
-    home: PathBuf,
     /// VLC saves its window layout here whatever `--config` says.
     layout: (PathBuf, Option<Vec<u8>>),
     port: u16,
@@ -31,6 +30,7 @@ struct Vlc {
 
 impl Vlc {
     fn play(args: &[&str]) -> Self {
+        see_real_pixels();
         let turn = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
         let home = std::env::temp_dir().join("vlc-pip-test");
         let _ = std::fs::remove_dir_all(&home);
@@ -60,7 +60,6 @@ impl Vlc {
         let mut vlc = Self {
             process,
             main: std::ptr::null_mut(),
-            home,
             layout: (layout, saved),
             port,
             _turn: turn,
@@ -75,8 +74,13 @@ impl Vlc {
         // VLC ignores keys right after it starts.
         let played = |time: &str| time.trim().parse().is_ok_and(|seconds: u32| seconds > 0);
         eventually("a second has played", || vlc.ask("get_time").lines().any(played));
-        eventually("VLC shows the video in its window", || moving(rect(vlc.main)));
+        eventually("VLC shows the video in its window", || moving(rect(vlc.picture())));
         vlc
+    }
+
+    /// The part of VLC's own window that shows the video. Null while it floats.
+    fn picture(&self) -> HWND {
+        child_of(self.main, "VlcPipFrame")
     }
 
     fn pip(&self) -> HWND {
@@ -99,7 +103,7 @@ impl Vlc {
 
     fn leave(&self) {
         self.press_hotkey();
-        eventually("the video is back in VLC", || !self.floating() && moving(rect(self.main)));
+        eventually("the video is back in VLC", || !self.floating() && moving(rect(self.picture())));
     }
 
     /// Asks VLC itself, over its remote control interface.
@@ -112,6 +116,16 @@ impl Vlc {
         let mut answer = Vec::new();
         let _ = rc.read_to_end(&mut answer);
         String::from_utf8_lossy(&answer).into_owned()
+    }
+
+    /// The line VLC marks as chosen in a list of tracks.
+    fn chosen(&self, list: &str) -> usize {
+        let mut line = None;
+        eventually("VLC lists its tracks", || {
+            line = self.ask(list).lines().position(|l| l.trim_end().ends_with('*'));
+            line.is_some()
+        });
+        line.unwrap()
     }
 
     fn quit(mut self) {
@@ -155,7 +169,8 @@ fn has_shape(r: RECT, w: i32, h: i32) -> bool {
 #[test]
 fn floats_and_returns() {
     let vlc = Vlc::play(&[WIDE]);
-    let before = bounds(vlc.main);
+    let layout = || (bounds(vlc.main), bounds(vlc.picture()));
+    let before = layout();
 
     let pip = vlc.enter();
     let (floating, work) = (rect(pip), work_area(pip));
@@ -166,7 +181,7 @@ fn floats_and_returns() {
     assert!(!has_bars(floating));
 
     vlc.leave();
-    assert_eq!(bounds(vlc.main), before);
+    assert_eq!(layout(), before);
     assert!(paints(vlc.main));
 
     vlc.enter();
@@ -182,7 +197,7 @@ fn survives_quick_toggles() {
         vlc.press_hotkey();
         eventually("VLC is visible again", || !vlc.floating() && paints(vlc.main));
     }
-    assert!(moving(rect(vlc.main)));
+    eventually("the video still plays in VLC", || moving(rect(vlc.picture())));
     vlc.quit();
 }
 
@@ -215,12 +230,11 @@ fn keeps_vlc_controls() {
         answer.split(|c: char| !c.is_ascii_digit()).any(|n| n.parse().is_ok_and(|n: u32| n > 256))
     });
 
-    let selected = |list: String| list.lines().position(|l| l.trim_end().ends_with('*'));
-    let (audio, subtitle) = (selected(vlc.ask("atrack")), selected(vlc.ask("strack")));
+    let (audio, subtitle) = (vlc.chosen("atrack"), vlc.chosen("strack"));
     type_key(vlc.main, b'B');
     type_key(vlc.main, b'V');
-    eventually("B changes the audio track", || selected(vlc.ask("atrack")) != audio);
-    eventually("V changes the subtitles", || selected(vlc.ask("strack")) != subtitle);
+    eventually("B changes the audio track", || vlc.chosen("atrack") != audio);
+    eventually("V changes the subtitles", || vlc.chosen("strack") != subtitle);
 
     unsafe { PostMessageW(pip, WM_NCRBUTTONUP, HTCAPTION as usize, 0) };
     let menu = || window_of(vlc.process.id(), "Qt5QWindowPopupDropShadowSaveBits");
@@ -253,7 +267,7 @@ fn stays_small_from_fullscreen() {
 }
 
 #[test]
-fn works_with_every_video_output() {
+fn works_with_direct3d_and_gdi() {
     for output in ["--vout=direct3d11", "--vout=direct3d9", "--vout=wingdi"] {
         let vlc = Vlc::play(&[output, WIDE]);
         vlc.enter();
@@ -287,13 +301,17 @@ fn real_input() {
     std::thread::sleep(Duration::from_millis(600));
     assert_eq!(size(rect(vlc.pip())), size(resized), "a double-click must not go fullscreen");
 
-    let audio = vlc.ask("atrack");
+    let audio = vlc.chosen("atrack");
     chord(&[u16::from(b'B')]);
-    eventually("a clicked window takes VLC's keys", || vlc.ask("atrack") != audio);
+    eventually("a clicked window takes VLC's keys", || vlc.chosen("atrack") != audio);
 
-    let saved = std::fs::read_to_string(vlc.home.join(r"vlc\pip\config.txt")).unwrap();
-    assert!(saved.starts_with(&format!("w={} ", size(resized).0)), "{saved}");
+    let (w, h) = size(resized);
+    drag((resized.left + w / 2, resized.top + h / 2), (w / 2 + 40, h / 2 + 40));
     chord(&[VK_CONTROL, VK_MENU, u16::from(b'P')]);
     eventually("Ctrl+Alt+P brings the video back", || !vlc.floating() && foreground(vlc.main));
+
+    let (again, work) = (rect(vlc.enter()), work_area(vlc.main));
+    assert_eq!(size(again), size(resized));
+    assert_eq!((again.left - work.left, again.top - work.top), (16, 16));
     vlc.quit();
 }

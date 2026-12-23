@@ -16,7 +16,7 @@ You need Windows 10 or 11 and the 64-bit VLC 3. Close VLC, download and extract 
 powershell -ExecutionPolicy Bypass -File scripts\install.ps1
 ```
 
-No admin rights are needed, and it replaces version 2 if you have it. In a source checkout the same command builds the plugin first, which needs the Rust MSVC toolchain. To remove it, run `scripts\uninstall.ps1`.
+No admin rights are needed, and it replaces version 2 if you have it. In a source checkout the same command builds the plugin first, which needs the Rust MSVC toolchain. To remove it, close VLC and run the same command with `scripts\uninstall.ps1`.
 
 ## Use
 

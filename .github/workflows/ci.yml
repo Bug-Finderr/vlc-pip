@@ -33,6 +33,21 @@ jobs:
           $stage = New-Item -ItemType Directory "$env:RUNNER_TEMP\vlc-pip"
           Copy-Item plugin\target\release\libpip_plugin.dll, README.md, LICENSE $stage
           Copy-Item extension, scripts, docs $stage -Recurse
+      - name: Install and uninstall the package
+        working-directory: ${{ runner.temp }}/vlc-pip
+        shell: powershell
+        run: |
+          $files = "$env:APPDATA\vlc\pip\libpip_plugin.dll", "$env:APPDATA\vlc\lua\extensions\pip.lua"
+          function Assert-State([bool]$installed, $path) {
+            $now = [Environment]::GetEnvironmentVariable('VLC_PLUGIN_PATH', 'User')
+            if ($now -ne $path) { throw "VLC_PLUGIN_PATH is $now" }
+            foreach ($file in $files) { if ((Test-Path $file) -ne $installed) { throw "wrong: $file" } }
+          }
+          [Environment]::SetEnvironmentVariable('VLC_PLUGIN_PATH', 'C:\other', 'User')
+          scripts\install.ps1
+          Assert-State $true "C:\other;$env:APPDATA\vlc\pip"
+          scripts\uninstall.ps1
+          Assert-State $false 'C:\other'
       - uses: actions/upload-artifact@v7
         with:
           name: vlc-pip-windows-x64
