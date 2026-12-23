@@ -21,7 +21,7 @@ jobs:
       - run: cargo build --release
       - name: Install VLC
         run: |
-          curl.exe -sSfL --retry 5 -o vlc.msi https://get.videolan.org/vlc/3.0.24/win64/vlc-3.0.24-win64.msi
+          curl.exe -sSfL --retry 5 --retry-all-errors -o vlc.msi https://get.videolan.org/vlc/3.0.24/win64/vlc-3.0.24-win64.msi
           if ((Get-FileHash vlc.msi).Hash -ne '22172095ce4c2d5f5b600bb4c142d78105db29a77fa59a931941876f3b20f6d0') { throw 'VLC checksum mismatch' }
           Start-Process msiexec '/i vlc.msi /qn' -Wait
       - name: Test, with the real mouse and keyboard

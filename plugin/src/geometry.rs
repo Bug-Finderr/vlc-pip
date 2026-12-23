@@ -55,7 +55,6 @@ impl Corner {
     }
 }
 
-/// Slides a window that sticks out of `area` back in.
 pub fn pull_inside(window: &RECT, area: &RECT) -> RECT {
     let shift = |low: i32, high: i32, from: i32, to: i32| (to - high).min(0).max(from - low);
     let x = shift(window.left, window.right, area.left, area.right);

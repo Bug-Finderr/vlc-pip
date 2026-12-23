@@ -45,7 +45,8 @@ impl Vlc {
         let port = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
         let vlc = std::env::var("VLC_EXE")
             .unwrap_or_else(|_| r"C:\Program Files\VideoLAN\VLC\vlc.exe".into());
-        let process = Command::new(vlc)
+        let mut command = Command::new(vlc);
+        command
             .env("APPDATA", &home)
             .env("VLC_PLUGIN_PATH", &plugins)
             .arg(format!("--config={}", home.join("vlcrc").display()))
@@ -54,27 +55,28 @@ impl Vlc {
             .args(["--aout=directsound", "--no-volume-save", "--no-video-title-show"])
             .args(["--no-qt-privacy-ask", "--no-qt-updates-notif", "--no-qt-recentplay"])
             .args(args)
-            .current_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/media"))
-            .spawn()
-            .unwrap();
+            .current_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/media"));
         let mut vlc = Self {
-            process,
+            process: command.spawn().unwrap(),
             main: std::ptr::null_mut(),
             layout: (layout, saved),
             port,
             _turn: turn,
         };
-        eventually("VLC opens", || {
-            vlc.main = window_of(vlc.process.id(), "Qt5QWindowIcon");
-            !vlc.main.is_null()
-        });
-        // No other window may cover what the tests look at.
-        let stay = SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE;
-        unsafe { SetWindowPos(vlc.main, HWND_TOPMOST, 0, 0, 0, 0, stay) };
-        // VLC ignores keys right after it starts.
         let played = |time: &str| time.trim().parse().is_ok_and(|seconds: u32| seconds > 0);
-        eventually("a second has played", || vlc.ask("get_time").lines().any(played));
-        eventually("VLC shows the video in its window", || moving(rect(vlc.picture())));
+        eventually("VLC plays the video in its window", || {
+            // On CI, VLC crashes in about 1 of 100 starts, with or without the plugin.
+            if vlc.process.try_wait().unwrap().is_some() {
+                vlc.process = command.spawn().unwrap();
+            }
+            vlc.main = window_of(vlc.process.id(), "Qt5QWindowIcon");
+            // No other window may cover what the tests look at.
+            let stay = SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE;
+            unsafe { SetWindowPos(vlc.main, HWND_TOPMOST, 0, 0, 0, 0, stay) };
+            // VLC ignores keys in its first second.
+            vlc.try_ask("get_time").is_some_and(|answer| answer.lines().any(played))
+                && moving(rect(vlc.picture()))
+        });
         vlc
     }
 
@@ -108,14 +110,16 @@ impl Vlc {
 
     /// Asks VLC itself, over its remote control interface.
     fn ask(&self, command: &str) -> String {
-        let Ok(mut rc) = TcpStream::connect(("127.0.0.1", self.port)) else {
-            return String::new(); // VLC is still starting
-        };
+        self.try_ask(command).expect("VLC crashed")
+    }
+
+    fn try_ask(&self, command: &str) -> Option<String> {
+        let mut rc = TcpStream::connect(("127.0.0.1", self.port)).ok()?;
         rc.set_read_timeout(Some(Duration::from_millis(300))).unwrap();
-        rc.write_all(format!("{command}\n").as_bytes()).unwrap();
+        rc.write_all(format!("{command}\n").as_bytes()).ok()?;
         let mut answer = Vec::new();
         let _ = rc.read_to_end(&mut answer);
-        String::from_utf8_lossy(&answer).into_owned()
+        Some(String::from_utf8_lossy(&answer).into_owned())
     }
 
     /// The line VLC marks as chosen in a list of tracks.
@@ -178,7 +182,7 @@ fn floats_and_returns() {
     assert_eq!((work.right - floating.right, work.bottom - floating.bottom), (16, 16));
     assert!(topmost(pip));
     assert!(!paints(vlc.main), "VLC's own window should be out of sight");
-    assert!(!has_bars(floating));
+    eventually("the video fills the window", || !has_bars(floating));
 
     vlc.leave();
     assert_eq!(layout(), before);
