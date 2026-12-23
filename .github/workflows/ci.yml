@@ -8,12 +8,13 @@ on:
 permissions:
   contents: read
 
+defaults:
+  run:
+    working-directory: plugin
+
 jobs:
   windows:
     runs-on: windows-latest
-    defaults:
-      run:
-        working-directory: plugin
     steps:
       - uses: actions/checkout@v6
       - run: cargo fmt -- --check
@@ -39,9 +40,6 @@ jobs:
 
   macos:
     runs-on: macos-latest
-    defaults:
-      run:
-        working-directory: plugin
     steps:
       - uses: actions/checkout@v6
       - run: rustup target add x86_64-apple-darwin aarch64-apple-darwin
@@ -68,9 +66,6 @@ jobs:
           - { runner: ubuntu-22.04, name: x64 }
           - { runner: ubuntu-22.04-arm, name: arm64 }
     runs-on: ${{ matrix.runner }} # an old one, because the plugin needs at least its glibc
-    defaults:
-      run:
-        working-directory: plugin
     steps:
       - uses: actions/checkout@v6
       - run: rustup update stable

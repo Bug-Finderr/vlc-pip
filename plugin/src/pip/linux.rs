@@ -456,11 +456,10 @@ impl Pip {
         states.retain(|&s| s != minimized && !(s == fullscreen && ended));
         // VLC resizes its window for the next video even while it is hidden.
         let now = self.place_of(main.window)?;
-        let Rect { left, top, .. } = main.place;
         let mut place = main.place;
         if !self.fills_screen(&main.states) {
-            place.right = left + now.right - now.left;
-            place.bottom = top + now.bottom - now.top;
+            place.right = place.left + now.right - now.left;
+            place.bottom = place.top + now.bottom - now.top;
         }
         let (filling, plain): (Vec<Atom>, Vec<Atom>) =
             states.into_iter().partition(|&state| self.fills_screen(&[state]));

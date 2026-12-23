@@ -13,7 +13,7 @@ You need Windows 10 or 11 and the 64-bit VLC 3.
 1. Close VLC, then download and extract the [latest release](https://github.com/Bug-Finderr/vlc-pip/releases).
 2. Copy its `plugins` and `lua` folders into VLC's folder, usually `C:\Program Files\VideoLAN\VLC`. They merge with the ones there, and Windows asks for permission once.
 
-A VLC update can remove it. If PiP disappears after one, copy the folders again. To remove it yourself, close VLC and delete `plugins\video_output\libpip_plugin.dll` and `lua\extensions\pip.lua` from the same folder.
+If a VLC update removes it, copy the folders again. To remove it yourself, close VLC and delete `plugins\video_output\libpip_plugin.dll` and `lua\extensions\pip.lua` from the same folder.
 
 ## Install on macOS
 
@@ -24,7 +24,7 @@ curl -L https://github.com/Bug-Finderr/vlc-pip/releases/latest/download/vlc-pip-
 launchctl bootstrap gui/$UID ~/Library/LaunchAgents/io.github.bug-finderr.vlc-pip.plist
 ```
 
-macOS then says that "sh" can run in the background. That is one command at login that tells VLC where the plugin is, because macOS does not open a VLC with files added inside it. A VLC update does not remove it.
+macOS then says that "sh" can run in the background. That is one command at login that tells VLC where the plugin is. A VLC update does not remove it.
 
 To remove it, close VLC and run:
 
@@ -53,7 +53,7 @@ For Flathub, also run this once:
 flatpak override --user --env=VLC_PLUGIN_PATH=$HOME/.local/share/vlc/plugins org.videolan.VLC
 ```
 
-In GNOME on Wayland, Ctrl+Alt+P works while VLC or the small window has the focus. The menu always works.
+In GNOME on Wayland, Ctrl+Alt+P works only while VLC or the small window has focus. The menu always works.
 
 ## Use
 
@@ -70,16 +70,16 @@ If two VLC windows play at once, Ctrl+Alt+P belongs to the one that started firs
 
 ## Tested on
 
-Version 3.0.0 with VLC 3.0.24, using a real mouse and keyboard or injected input, and judged by what is on screen.
+Version 3.0.0 with VLC 3.0.24, using real or injected mouse and keyboard input, and judged by what is on screen.
 
-| System | Tested | Not tested |
-| --- | --- | --- |
-| Windows | Windows 11, and Windows Server on every change | Windows 10, several monitors |
-| macOS | macOS 15 on Apple silicon, and the Intel version through Rosetta | macOS 26, a real Intel Mac, several monitors |
-| Linux | GNOME and KDE on Wayland, XFCE and openbox on X11, all in Debian 13 containers. Shorter checks in Fedora, Arch, Flathub and ARM Debian | A real PC with its own graphics card, Ubuntu |
+- **Windows**: Windows 11, and Windows Server on every change. Not Windows 10 or several monitors.
+- **macOS**: macOS 15 on Apple silicon, and the Intel version through Rosetta. Not macOS 26, a real Intel Mac or several monitors.
+- **Linux**: GNOME and KDE on Wayland, XFCE and openbox on X11, all in Debian 13 containers, with shorter checks in Fedora, Arch, Flathub and ARM Debian. Not Ubuntu or a real PC with its own graphics card.
 
-Every change is built and linted on all three systems, but only Windows runs VLC automatically. The macOS and Linux checks are run by hand.
+Every change is built and linted on all three, but macOS and Linux are tested with VLC only by hand.
 
 ## Contributing
 
 Issues are welcome.
+
+Built with Claude Opus 5.6 and GPT Astra 6.3 in T3 Code.

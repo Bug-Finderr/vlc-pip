@@ -300,8 +300,7 @@ impl Pip {
 
     unsafe fn fill(&self) {
         if let Some(Video { frame, .. }) = self.video.get() {
-            let RECT { right, bottom, .. } = client_rect(GetParent(frame));
-            SetWindowPos(frame, null_mut(), 0, 0, right, bottom, SWP_NOZORDER | SWP_NOACTIVATE);
+            place(frame, &client_rect(GetParent(frame)));
         }
     }
 

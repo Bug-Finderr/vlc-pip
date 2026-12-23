@@ -15,7 +15,7 @@ flowchart LR
     FRAME -->|in PiP| SPOT
 ```
 
-Entering PiP moves the frame to the floating window and leaving moves it back. The video output never restarts, so there is no gap, copy or second player, and VLC's own window keeps its size, place and fullscreen state.
+Entering PiP moves the frame to the floating window and leaving moves it back. The video output never restarts, so there is no gap, copy or second player, and VLC's own window comes back with its size, place and fullscreen state.
 
 ## What PiP must do
 
@@ -58,11 +58,11 @@ The frame is an `NSView` and the floating window an `NSPanel`, which floats over
 
 ## Facts worth knowing
 
-- macOS refuses to open a VLC that has files added inside it, so there `VLC_PLUGIN_PATH` is set at login by a launch agent. Apps on a Mac are started by launchd and not by each other, so it reaches all of them.
-- On Windows the plugin goes in VLC's own folder. The other way in, the `VLC_PLUGIN_PATH` variable, reaches only programs started after it was set, so a VLC opened from a running browser would have no PiP. VLC's installer lists everything in its folders after each update and deletes that list at the next, so the plugin outlives one update but not two.
+- macOS refuses to open a VLC that has files added inside it, so a launch agent sets `VLC_PLUGIN_PATH` at login. It reaches every app, because launchd starts them all.
+- On Windows the plugin goes in VLC's own folder, because `VLC_PLUGIN_PATH` reaches only programs started after it was set: a VLC opened from a browser that was already running would have no PiP. VLC's installer lists everything in its folders after each update and deletes that list at the next, so the plugin outlives one update but not two.
 - All 3.0.x versions share one plugin ABI. VLC 4 has a different one and draws video without a child window, so it needs a new plugin.
 - The plugin runs inside VLC: a panic or a bad pointer closes VLC. On Windows, window calls stay on the floating window's own thread, which Qt's thread reaches only by posting.
-- With `--vout=gl` on AMD graphics, VLC 3.0.24 sometimes crashes on exit after its window was resized. It does so without this plugin too.
+- With `--vout=gl` on AMD graphics, VLC 3.0.24 sometimes crashes on exit after its window was resized, with or without this plugin.
 
 ## Development
 
@@ -75,4 +75,4 @@ cargo test -- --include-ignored   # also moves the real mouse, so hands off
 
 The tests use the release build, so build first.
 
-On macOS and Linux, `cargo build --release` makes `liblibpip_plugin`, which is installed as `libpip_plugin`, and `cargo test` checks only the rules. On Linux it needs at least the glibc of the system it was built on.
+On macOS and Linux, `cargo build --release` makes `liblibpip_plugin`, which is installed as `libpip_plugin`, and `cargo test` checks only the geometry and settings. A Linux build needs at least the glibc of the system it was built on.
