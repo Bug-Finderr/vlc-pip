@@ -2,14 +2,18 @@
 name = "vlc-pip"
 version = "3.0.0"
 edition = "2024"
+rust-version = "1.99" # reads a C va_list
 
-# VLC only loads files named lib*_plugin.dll.
+# VLC only loads files named lib*_plugin.
 [lib]
 name = "libpip_plugin"
 crate-type = ["cdylib"]
-test = false # a test binary cannot start without libvlccore.dll
+test = false # a test binary cannot start without libvlccore
 
-[dependencies.windows-sys]
+[target.'cfg(target_os = "linux")'.dependencies]
+x11rb = { version = "0.14", features = ["cursor", "randr"] }
+
+[target.'cfg(windows)'.dependencies.windows-sys]
 version = "0.61"
 features = [
     "Win32_Foundation",
@@ -21,6 +25,13 @@ features = [
     "Win32_UI_Input_KeyboardAndMouse",
     "Win32_UI_WindowsAndMessaging",
 ]
+
+[target.'cfg(target_os = "macos")'.dependencies]
+dispatch2 = "0.3"
+objc2 = "0.6"
+objc2-app-kit = "0.3"
+objc2-foundation = "0.3"
+objc2-quartz-core = "0.3"
 
 [profile.release]
 opt-level = "z"

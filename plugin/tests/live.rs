@@ -1,4 +1,5 @@
 //! Drives a copy of the installed VLC 3 with the release build and checks what a user would see.
+#![cfg(windows)]
 mod desktop;
 
 use std::io::{Read, Write};

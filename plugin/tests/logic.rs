@@ -7,16 +7,15 @@ mod config;
 mod geometry;
 
 use config::Config;
-use geometry::{Corner, drag, edges, fit, pull_inside};
-use windows_sys::Win32::Foundation::{POINT, RECT};
+use geometry::{Corner, Point, Rect, drag, edges, fit, pull_inside};
 
-const WORK: RECT = RECT { left: 0, top: 0, right: 1920, bottom: 1040 };
+const WORK: Rect = Rect { left: 0, top: 0, right: 1920, bottom: 1040 };
 
-fn rect(left: i32, top: i32, w: i32, h: i32) -> RECT {
-    RECT { left, top, right: left + w, bottom: top + h }
+fn rect(left: i32, top: i32, w: i32, h: i32) -> Rect {
+    Rect { left, top, right: left + w, bottom: top + h }
 }
 
-fn parts(r: RECT) -> (i32, i32, i32, i32) {
+fn parts(r: Rect) -> (i32, i32, i32, i32) {
     (r.left, r.top, r.right - r.left, r.bottom - r.top)
 }
 
@@ -48,7 +47,7 @@ fn a_taller_next_video_stays_on_screen() {
 #[test]
 fn edges_beat_the_middle() {
     let window = rect(100, 100, 480, 270);
-    let at = |x, y| edges(POINT { x, y }, &window, 12);
+    let at = |x, y| edges(Point { x, y }, &window, 12);
     assert_eq!((at(300, 200), at(111, 200), at(568, 369)), ((0, 0), (-1, 0), (1, 1)));
 }
 

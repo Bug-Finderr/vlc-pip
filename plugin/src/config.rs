@@ -32,6 +32,8 @@ impl Config {
 
     pub fn save(self) {
         if let Some(path) = path() {
+            // VLC creates its folder only when it first exits.
+            let _ = path.parent().map(std::fs::create_dir_all);
             let _ = std::fs::write(path, self.to_string());
         }
     }
@@ -44,5 +46,13 @@ impl std::fmt::Display for Config {
 }
 
 fn path() -> Option<PathBuf> {
-    Some(PathBuf::from(std::env::var_os("APPDATA")?).join(r"vlc\pip.txt"))
+    let home = std::env::home_dir()?;
+    Some(if cfg!(windows) {
+        PathBuf::from(std::env::var_os("APPDATA")?).join(r"vlc\pip.txt")
+    } else if cfg!(target_os = "macos") {
+        home.join("Library/Application Support/org.videolan.vlc/pip.txt")
+    } else {
+        let config = std::env::var_os("XDG_CONFIG_HOME").map(PathBuf::from);
+        config.unwrap_or_else(|| home.join(".config")).join("vlc/pip.txt")
+    })
 }
