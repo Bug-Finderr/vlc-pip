@@ -30,7 +30,7 @@ Entering PiP moves the frame to the floating window and leaving moves it back. T
 ## How VLC keeps working in PiP
 
 - **Keyboard.** VLC's main window is hidden with an empty window region and gets the keyboard whenever the floating window is clicked, so VLC handles every shortcut itself. It does not when it is on another virtual desktop, because Windows would switch there. Minimizing it breaks some shortcuts, and cloaking it also hides its dialogs.
-- **Mouse.** The frame is disabled in PiP, so Windows sends mouse input to the floating window. Dragging, resizing and cursors are the system's own. The wheel and right-click are passed to VLC's `key-pressed` and `intf-popupmenu` variables, and plain clicks go to the video for DVD menus.
+- **Mouse.** The frame is disabled in PiP, so Windows sends mouse input to the floating window. The resize cursors are the system's own, but the window follows the mouse itself: the system's drag shows only an outline when "Show window contents while dragging" is off. The wheel and right-click are passed to VLC's `key-pressed` and `intf-popupmenu` variables, and plain clicks go to the video for DVD menus.
 - **Fullscreen.** Every fullscreen route ends in a request to the window provider, which refuses it in PiP. VLC flips its `fullscreen` variables before asking, so they are set back.
 - **Shape.** VLC sizes its innermost window (`VLC video output`) to exactly the visible picture, after aspect ratio, rotation and crop. The floating window copies that shape. The size VLC requests through the provider is stale after fullscreen, so it is not used.
 - **Menu.** VLC's Lua can set VLC variables but not call plugins, so `pip.lua` triggers a `pip-toggle` variable the plugin created.

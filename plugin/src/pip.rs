@@ -20,8 +20,8 @@ use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows_sys::Win32::System::SystemInformation::GetTickCount;
 use windows_sys::Win32::UI::HiDpi::GetDpiForWindow;
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
-    EnableWindow, GetKeyState, MOD_ALT, MOD_CONTROL, MOD_NOREPEAT, RegisterHotKey,
-    UnregisterHotKey, VK_CONTROL, VK_MENU, VK_SHIFT,
+    EnableWindow, GetCapture, GetKeyState, MOD_ALT, MOD_CONTROL, MOD_NOREPEAT, RegisterHotKey,
+    ReleaseCapture, SetCapture, UnregisterHotKey, VK_CONTROL, VK_MENU, VK_SHIFT,
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::*;
 use windows_sys::core::{PCWSTR, w};
@@ -66,8 +66,6 @@ struct Pip {
     main: Cell<HWND>,
     config: Cell<Config>,
     shape: Cell<(i32, i32)>,
-    /// Where the window was when the mouse went down, and the edges it grabbed.
-    drag: Cell<Option<(RECT, (i32, i32))>>,
     video_seen: Cell<u32>,
     cursor: Cell<(POINT, u32)>,
     wheel: Cell<i32>,
@@ -81,7 +79,6 @@ thread_local! {
             main: Cell::new(null_mut()),
             config: Cell::new(Config::DEFAULT),
             shape: Cell::new((16, 9)),
-            drag: Cell::new(None),
             video_seen: Cell::new(0),
             cursor: Cell::new((POINT { x: 0, y: 0 }, 0)),
             wheel: Cell::new(0),
@@ -201,21 +198,13 @@ unsafe extern "system" fn window_proc(pip: HWND, message: u32, wp: WPARAM, lp: L
             }
             WM_NCHITTEST => return hit_test(pip, point(lp)),
             WM_MOUSEACTIVATE => return MA_NOACTIVATE as LRESULT,
-            WM_NCLBUTTONDOWN | WM_NCLBUTTONDBLCLK => state.press(pip, wp, lp),
+            WM_NCLBUTTONDOWN | WM_NCLBUTTONDBLCLK => state.press(pip, point(lp)),
             WM_CLOSE | WM_NCRBUTTONDOWN => {}
             WM_NCRBUTTONUP => {
                 focus(state.main.get());
                 vlc::var_SetChecked(state.core.get(), c"intf-popupmenu".as_ptr(), vlc::VAR_BOOL, 1);
             }
             WM_MOUSEWHEEL => state.scroll(i32::from((wp >> 16) as i16)),
-            WM_SIZING => {
-                let dragged = &mut *(lp as *mut RECT);
-                if let Some((start, edges)) = state.drag.get() {
-                    let shape = state.shape.get();
-                    *dragged = geometry::resize(&start, dragged, edges, shape, &work_area(pip));
-                }
-                return 1;
-            }
             _ => return DefWindowProcW(pip, message, wp, lp),
         }
         0
@@ -322,7 +311,7 @@ impl Pip {
         self.main.set(GetAncestor(video.qt, GA_ROOT));
         hold_fullscreen(video.window);
         hide(self.main.get());
-        if self.drag.get().is_none() {
+        if GetCapture() != pip {
             self.follow_shape(pip, video.frame);
             self.hide_idle_cursor(pip, now);
         }
@@ -355,12 +344,26 @@ impl Pip {
         }
     }
 
-    unsafe fn press(&self, pip: HWND, area: WPARAM, at: LPARAM) {
+    unsafe fn press(&self, pip: HWND, at: POINT) {
         let start = window_rect(pip);
-        self.drag.set(Some((start, grabbed_edges(pip, point(at)))));
-        // Runs the whole move or resize, until the button is up.
-        DefWindowProcW(pip, WM_NCLBUTTONDOWN, area, at);
-        self.drag.set(None);
+        let edges = grabbed_edges(pip, at);
+        // Windows' own drag shows only an outline when "Show window contents while dragging" is off.
+        SetCapture(pip);
+        let mut message = zeroed::<MSG>();
+        while GetCapture() == pip && GetMessageW(&mut message, null_mut(), 0, 0) > 0 {
+            match message.message {
+                WM_MOUSEMOVE => {
+                    let by = (message.pt.x - at.x, message.pt.y - at.y);
+                    let shape = self.shape.get();
+                    place(pip, &geometry::drag(&start, by, edges, shape, &work_area(pip)));
+                }
+                WM_LBUTTONUP | WM_NCLBUTTONUP => break,
+                _ => {
+                    DispatchMessageW(&message);
+                }
+            }
+        }
+        ReleaseCapture();
         focus(self.main.get());
 
         let end = window_rect(pip);
@@ -373,8 +376,8 @@ impl Pip {
             }
             self.config.set(config);
             config.save();
-        } else if area == HTCAPTION as WPARAM {
-            self.click_video(point(at));
+        } else if edges == (0, 0) {
+            self.click_video(at);
         }
     }
 

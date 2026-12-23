@@ -88,14 +88,24 @@ pub fn edges(point: POINT, window: &RECT, band: i32) -> (i32, i32) {
     (side(point.x, window.left, window.right), side(point.y, window.top, window.bottom))
 }
 
-pub fn resize(
+/// Where the window goes once the mouse has moved it, or the edges it grabbed, by `(x, y)`.
+pub fn drag(
     start: &RECT,
-    dragged: &RECT,
+    (x, y): (i32, i32),
     edges: (i32, i32),
     shape: (i32, i32),
     work: &RECT,
 ) -> RECT {
-    let (w, h) = (dragged.right - dragged.left, dragged.bottom - dragged.top);
+    if edges == (0, 0) {
+        return RECT {
+            left: start.left + x,
+            top: start.top + y,
+            right: start.right + x,
+            bottom: start.bottom + y,
+        };
+    }
+    let w = start.right - start.left + edges.0 * x;
+    let h = start.bottom - start.top + edges.1 * y;
     let width_from_height = h * shape.0 / shape.1;
     let width = match edges {
         (0, _) => width_from_height,

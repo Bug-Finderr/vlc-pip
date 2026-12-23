@@ -7,7 +7,7 @@ mod config;
 mod geometry;
 
 use config::Config;
-use geometry::{Corner, edges, fit, pull_inside, resize};
+use geometry::{Corner, drag, edges, fit, pull_inside};
 use windows_sys::Win32::Foundation::{POINT, RECT};
 
 const WORK: RECT = RECT { left: 0, top: 0, right: 1920, bottom: 1040 };
@@ -29,15 +29,13 @@ fn size_follows_the_picture() {
 }
 
 #[test]
-fn resizing_keeps_shape_and_the_opposite_side() {
+fn dragging_moves_or_keeps_shape_and_the_opposite_side() {
     let start = rect(1000, 500, 480, 270);
-    let drag = |dragged, edges| parts(resize(&start, &dragged, edges, (16, 9), &WORK));
-    let top_left = RECT { left: 840, top: 480, ..start };
-    assert_eq!(drag(top_left, (-1, -1)), (840, 410, 640, 360));
-    let right = RECT { right: 1640, ..start };
-    assert_eq!(drag(right, (1, 0)), (1000, 455, 640, 360));
-    let bottom = RECT { bottom: 860, ..start };
-    assert_eq!(drag(bottom, (0, 1)), (920, 500, 640, 360));
+    let after = |by, edges| parts(drag(&start, by, edges, (16, 9), &WORK));
+    assert_eq!(after((-30, 40), (0, 0)), (970, 540, 480, 270));
+    assert_eq!(after((-160, -20), (-1, -1)), (840, 410, 640, 360));
+    assert_eq!(after((160, 0), (1, 0)), (1000, 455, 640, 360));
+    assert_eq!(after((0, 90), (0, 1)), (920, 500, 640, 360));
 }
 
 #[test]
