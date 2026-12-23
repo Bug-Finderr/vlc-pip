@@ -4,7 +4,6 @@ function descriptor()
         title = "PiP Mode",
         version = "3.0.0",
         author = "Sudharsan",
-        shortdesc = "PiP Mode",
         description = "Float the playing video in a small window that stays on top",
         capabilities = { "trigger" },
     }

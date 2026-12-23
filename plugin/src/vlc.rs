@@ -83,7 +83,6 @@ unsafe extern "C" {
     ) -> *mut Window;
     pub fn vout_window_Delete(window: *mut Window);
     pub fn var_Create(object: *mut Object, name: *const c_char, kind: c_int) -> c_int;
-    pub fn var_Type(object: *mut Object, name: *const c_char) -> c_int;
     pub fn var_AddCallback(o: *mut Object, name: *const c_char, f: Callback, data: *mut c_void);
     pub fn var_GetChecked(o: *mut Object, name: *const c_char, kind: c_int, v: *mut i64) -> c_int;
     pub fn var_SetChecked(o: *mut Object, name: *const c_char, kind: c_int, v: i64) -> c_int;

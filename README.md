@@ -15,7 +15,7 @@ You need Windows 10 or 11 and the 64-bit VLC 3.
 1. Close VLC, then download and extract the [latest release](https://github.com/Bug-Finderr/vlc-pip/releases).
 2. Copy its `plugins` and `lua` folders into VLC's folder, usually `C:\Program Files\VideoLAN\VLC`. They merge with the ones there, and Windows asks for permission once.
 
-It keeps working after VLC updates. To remove it, close VLC and delete `plugins\video_output\libpip_plugin.dll` and `lua\extensions\pip.lua` from the same folder.
+A VLC update can remove it. If PiP disappears after one, copy the folders again. To remove it yourself, close VLC and delete `plugins\video_output\libpip_plugin.dll` and `lua\extensions\pip.lua` from the same folder.
 
 ## Use
 

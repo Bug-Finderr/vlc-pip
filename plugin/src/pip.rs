@@ -97,7 +97,6 @@ pub fn remember_fullscreen(on: bool) {
     FULLSCREEN.store(on, Relaxed);
 }
 
-/// Gives VLC a window for its video, inside Qt's or in the floating one while that is open.
 pub fn attach(window: *mut vlc::Window, qt: HWND, fullscreen: bool) -> HWND {
     remember_fullscreen(fullscreen);
     let pip = *PIP_WINDOW.get_or_init(|| {
@@ -106,7 +105,7 @@ pub fn attach(window: *mut vlc::Window, qt: HWND, fullscreen: bool) -> HWND {
             let pip = create();
             let _ = sender.send(pip as usize);
             let mut message = zeroed();
-            while !pip.is_null() && GetMessageW(&mut message, null_mut(), 0, 0) > 0 {
+            while GetMessageW(&mut message, null_mut(), 0, 0) > 0 {
                 DispatchMessageW(&message);
             }
         });
@@ -191,22 +190,19 @@ unsafe extern "system" fn window_proc(pip: HWND, message: u32, wp: WPARAM, lp: L
         match message {
             ATTACH => return state.attach(pip, wp as *mut vlc::Window, lp as HWND) as LRESULT,
             DETACH => state.detach(pip),
-            TOGGLE | WM_HOTKEY if is_active() => state.leave(pip, true),
+            TOGGLE | WM_HOTKEY | WM_CLOSE if is_active() => state.leave(pip, true),
             TOGGLE | WM_HOTKEY => state.enter(pip),
-            REFILL => state.fill(),
-            WM_SIZE => state.fill(),
+            REFILL | WM_SIZE => state.fill(),
             WM_TIMER if wp == RETRY_HOTKEY => claim_hotkey(pip),
             WM_TIMER if is_active() => state.tick(pip),
             WM_TIMER if is_hidden(state.main.get()) => show(state.main.get()),
             WM_TIMER => {
                 KillTimer(pip, TICK);
             }
-            WM_CLOSE if is_active() => state.leave(pip, true),
-            WM_CLOSE => {}
             WM_NCHITTEST => return hit_test(pip, point(lp)),
             WM_MOUSEACTIVATE => return MA_NOACTIVATE as LRESULT,
             WM_NCLBUTTONDOWN | WM_NCLBUTTONDBLCLK => state.press(pip, wp, lp),
-            WM_NCRBUTTONDOWN => {}
+            WM_CLOSE | WM_NCRBUTTONDOWN => {}
             WM_NCRBUTTONUP => {
                 focus(state.main.get());
                 vlc::var_SetChecked(state.core.get(), c"intf-popupmenu".as_ptr(), vlc::VAR_BOOL, 1);
@@ -336,9 +332,9 @@ impl Pip {
         let Some(shape) = picture_size(frame) else { return };
         let window = window_rect(pip);
         let width = window.right - window.left;
-        let height = i64::from(width) * i64::from(shape.1) / i64::from(shape.0);
+        let height = width * shape.1 / shape.0;
         // VLC rounds the picture to whole pixels.
-        if (height - i64::from(window.bottom - window.top)).abs() <= 2 {
+        if (height - (window.bottom - window.top)).abs() <= 2 {
             return;
         }
         self.shape.set(shape);
@@ -365,7 +361,6 @@ impl Pip {
         // Runs the whole move or resize, until the button is up.
         DefWindowProcW(pip, WM_NCLBUTTONDOWN, area, at);
         self.drag.set(None);
-        // VLC's hidden window takes the keyboard, so all its shortcuts work.
         focus(self.main.get());
 
         let end = window_rect(pip);
@@ -465,8 +460,7 @@ unsafe fn hold_fullscreen(window: *mut vlc::Window) {
     let mut object = (*window).obj.parent;
     while !object.is_null() {
         let mut value = 0;
-        if vlc::var_Type(object, name) != 0
-            && vlc::var_GetChecked(object, name, vlc::VAR_BOOL, &mut value) == vlc::SUCCESS
+        if vlc::var_GetChecked(object, name, vlc::VAR_BOOL, &mut value) == vlc::SUCCESS
             && value & 1 != wanted
         {
             vlc::var_SetChecked(object, name, vlc::VAR_BOOL, wanted);

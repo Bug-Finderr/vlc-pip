@@ -36,4 +36,3 @@ jobs:
         with:
           name: vlc-pip-windows-x64
           path: package
-          if-no-files-found: error

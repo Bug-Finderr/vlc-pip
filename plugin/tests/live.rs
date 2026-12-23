@@ -1,5 +1,4 @@
 //! Drives a copy of the installed VLC 3 with the release build and checks what a user would see.
-//! `real_input` moves the real mouse, so it only runs with `--ignored`.
 mod desktop;
 
 use std::io::{Read, Write};
@@ -58,10 +57,12 @@ impl Vlc {
             port,
             _turn: turn,
         };
+        let mut restarted = false;
         let played = |time: &str| time.trim().parse().is_ok_and(|seconds: u32| seconds > 0);
         eventually("VLC plays the video in its window", || {
             // On CI, VLC crashes in about 1 of 100 starts, with or without the plugin.
-            if vlc.process.try_wait().unwrap().is_some() {
+            if let Some(code) = vlc.process.try_wait().unwrap() {
+                assert!(!std::mem::replace(&mut restarted, true), "VLC keeps crashing: {code}");
                 vlc.process = command.spawn().unwrap();
             }
             vlc.main = window_of(vlc.process.id(), "Qt5QWindowIcon");
@@ -103,7 +104,6 @@ impl Vlc {
         eventually("the video is back in VLC", || !self.floating() && moving(rect(self.picture())));
     }
 
-    /// Asks VLC itself, over its remote control interface.
     fn ask(&self, command: &str) -> String {
         self.try_ask(command).expect("VLC crashed")
     }
@@ -117,7 +117,6 @@ impl Vlc {
         Some(String::from_utf8_lossy(&answer).into_owned())
     }
 
-    /// The line VLC marks as chosen in a list of tracks.
     fn chosen(&self, list: &str) -> usize {
         let mut line = None;
         eventually("VLC lists its tracks", || {
@@ -152,10 +151,10 @@ impl Drop for Vlc {
 fn copy_of_vlc() -> PathBuf {
     let plugin = Path::new(env!("CARGO_MANIFEST_DIR"));
     let vlc = plugin.join(r"target\vlc");
-    let installed = std::env::var("VLC_DIR").unwrap_or(r"C:\Program Files\VideoLAN\VLC".into());
     let copied = Command::new("robocopy")
-        .args([installed.as_ref(), vlc.as_os_str()])
-        .args(["/MIR", "/MT", "/NJH", "/NJS", "/NFL", "/NDL", "/NP"])
+        .arg(r"C:\Program Files\VideoLAN\VLC")
+        .arg(&vlc)
+        .args(["/MIR", "/MT", "/R:0", "/NJH", "/NJS", "/NFL", "/NDL", "/NP"])
         .status()
         .unwrap();
     assert!(copied.code().is_some_and(|code| code < 8), "copying VLC failed");

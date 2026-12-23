@@ -1,4 +1,3 @@
-//! `%APPDATA%\vlc\pip.txt`: one line such as `w=640 c=br m=16`.
 use std::path::PathBuf;
 
 use crate::geometry::Corner;
