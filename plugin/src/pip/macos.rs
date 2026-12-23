@@ -19,6 +19,8 @@ use crate::vlc;
 /// Longer than the gap between two playlist items.
 const NO_VIDEO: Duration = Duration::from_millis(1500);
 const CORNER_RADIUS: f64 = 10.0;
+const WAIT: Duration = Duration::from_millis(50);
+const MAX_WAITS: u32 = 40;
 
 static ACTIVE: AtomicBool = AtomicBool::new(false);
 
@@ -51,6 +53,7 @@ struct Pip {
     /// Where VLC's window was, unless it had to leave a fullscreen Space.
     main_frame: Cell<Option<NSRect>>,
     was_fullscreen: Cell<bool>,
+    waits: Cell<u32>,
     config: Cell<Config>,
     shape: Cell<(i32, i32)>,
     /// Where this code last put the panel, to tell when the user moved it.
@@ -249,6 +252,7 @@ impl Pip {
             video: RefCell::new(None),
             main_frame: Cell::new(None),
             was_fullscreen: Cell::new(false),
+            waits: Cell::new(0),
             config: Cell::new(Config::DEFAULT),
             shape: Cell::new((16, 9)),
             placed: Cell::new(NSRect::ZERO),
@@ -307,13 +311,21 @@ impl Pip {
     fn toggle(&self) {
         if is_active() {
             self.leave(true);
-        } else if self.video.borrow().is_some() {
+        } else {
             self.enter();
         }
     }
 
     fn enter(&self) {
-        let vout = self.video.borrow().as_ref().map(|v| v.vout.0).expect("video");
+        let vout = self.video.borrow().as_ref().map(|v| v.vout.0);
+        let Some(vout) = vout.filter(|_| !is_active()) else { return };
+        // VLC animates its window into fullscreen and out of it, and loses it when interrupted.
+        let waits = self.waits.get();
+        if waits < MAX_WAITS && unsafe { is_changing_fullscreen(vout) } {
+            self.waits.set(waits + 1);
+            return later(WAIT, Pip::enter);
+        }
+        self.waits.set(0);
         self.was_fullscreen.set(unsafe { leave_fullscreen() });
         let main = self.main();
         let in_space = main.styleMask().contains(NSWindowStyleMask::FullScreen);
@@ -409,7 +421,7 @@ impl Pip {
         let main = self.main();
         if main.styleMask().contains(NSWindowStyleMask::FullScreen) {
             // Its own Space is still closing.
-            later(Duration::from_millis(100), Pip::hide_main);
+            later(WAIT, Pip::hide_main);
         } else {
             main.orderOut(None);
         }
@@ -480,6 +492,13 @@ unsafe fn vlc_main() -> Retained<AnyObject> {
 
 unsafe fn vlc_main_window() -> Retained<NSWindow> {
     msg_send![&vlc_main(), mainWindow]
+}
+
+unsafe fn is_changing_fullscreen(vout: *mut vlc::Object) -> bool {
+    let main = vlc_main_window();
+    let (is, changing): (bool, bool) =
+        (msg_send![&main, fullscreen], msg_send![&main, inFullscreenTransition]);
+    changing || is != vlc::is_fullscreen(vout).unwrap_or(is)
 }
 
 unsafe fn leave_fullscreen() -> bool {

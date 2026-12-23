@@ -113,16 +113,20 @@ unsafe extern "C" {
     pub fn var_SetChecked(o: *mut Object, name: *const c_char, kind: c_int, v: i64) -> c_int;
 }
 
+/// What was last asked for.
+pub unsafe fn is_fullscreen(object: *mut Object) -> Option<bool> {
+    let mut value = 0;
+    let result = var_GetChecked(object, c"fullscreen".as_ptr(), VAR_BOOL, &mut value);
+    (result == SUCCESS).then_some(value & 1 != 0)
+}
+
 /// The video output and the playlist each keep one. VLC flips them before asking for a change,
 /// so a refusal leaves them wrong.
 pub unsafe fn hold_fullscreen(vout: *mut Object, wanted: bool) {
-    let wanted = i64::from(wanted);
-    let name = c"fullscreen".as_ptr();
     let mut object = vout;
     while !object.is_null() {
-        let mut value = 0;
-        if var_GetChecked(object, name, VAR_BOOL, &mut value) == SUCCESS && value & 1 != wanted {
-            var_SetChecked(object, name, VAR_BOOL, wanted);
+        if is_fullscreen(object) == Some(!wanted) {
+            var_SetChecked(object, c"fullscreen".as_ptr(), VAR_BOOL, wanted.into());
         }
         object = (*object).parent;
     }
