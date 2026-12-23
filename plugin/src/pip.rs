@@ -20,8 +20,8 @@ use windows_sys::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows_sys::Win32::System::SystemInformation::GetTickCount;
 use windows_sys::Win32::UI::HiDpi::GetDpiForWindow;
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
-    EnableWindow, GetCapture, GetKeyState, MOD_ALT, MOD_CONTROL, MOD_NOREPEAT, RegisterHotKey,
-    ReleaseCapture, SetCapture, UnregisterHotKey, VK_CONTROL, VK_MENU, VK_SHIFT,
+    DragDetect, EnableWindow, GetCapture, GetKeyState, MOD_ALT, MOD_CONTROL, MOD_NOREPEAT,
+    RegisterHotKey, ReleaseCapture, SetCapture, UnregisterHotKey, VK_CONTROL, VK_MENU, VK_SHIFT,
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::*;
 use windows_sys::core::{PCWSTR, w};
@@ -345,9 +345,18 @@ impl Pip {
     }
 
     unsafe fn press(&self, pip: HWND, at: POINT) {
-        let start = window_rect(pip);
         let edges = grabbed_edges(pip, at);
-        // Windows' own drag shows only an outline when "Show window contents while dragging" is off.
+        if DragDetect(pip, at) != 0 {
+            self.drag(pip, at, edges);
+        } else if edges == (0, 0) {
+            self.click_video(at);
+        }
+        focus(self.main.get());
+    }
+
+    /// Windows' own drag shows only an outline when "Show window contents while dragging" is off.
+    unsafe fn drag(&self, pip: HWND, at: POINT, edges: (i32, i32)) {
+        let start = window_rect(pip);
         SetCapture(pip);
         let mut message = zeroed::<MSG>();
         while GetCapture() == pip && GetMessageW(&mut message, null_mut(), 0, 0) > 0 {
@@ -364,21 +373,14 @@ impl Pip {
             }
         }
         ReleaseCapture();
-        focus(self.main.get());
 
-        let end = window_rect(pip);
-        let resized = end.right - end.left != start.right - start.left;
-        if resized || (end.left, end.top) != (start.left, start.top) {
-            let mut config = self.config.get();
-            config.corner = Corner::nearest(&end, &work_area(pip));
-            if resized {
-                config.width = end.right - end.left;
-            }
-            self.config.set(config);
-            config.save();
-        } else if edges == (0, 0) {
-            self.click_video(at);
+        let mut config = self.config.get();
+        config.corner = Corner::nearest(&window_rect(pip), &work_area(pip));
+        if edges != (0, 0) {
+            config.width = client_rect(pip).right;
         }
+        self.config.set(config);
+        config.save();
     }
 
     /// For DVD menus.
