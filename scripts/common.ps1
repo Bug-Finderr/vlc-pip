@@ -14,12 +14,13 @@ function Remove-IfPresent([string[]]$paths) {
 function Set-PluginPath([switch]$remove) {
     # VLC cannot read a path with non-ASCII letters, but its short 8.3 form works.
     $short = (New-Object -ComObject Scripting.FileSystemObject).GetFolder($pipDir).ShortPath
-    $dir = if ($pipDir -match '[^\x20-\x7E]') { $short } else { $pipDir }
-    if ($dir -match '[^\x20-\x7E]') { throw "VLC cannot load plugins from $pipDir" }
-
     $current = [Environment]::GetEnvironmentVariable("VLC_PLUGIN_PATH", "User")
     $paths = @($current -split ';' | Where-Object { $_ -and $_ -notin $pipDir, $short })
-    if (-not $remove) { $paths += $dir }
+    if (-not $remove) {
+        $dir = if ($pipDir -match '[^\x20-\x7E]') { $short } else { $pipDir }
+        if ($dir -match '[^\x20-\x7E]') { throw "VLC cannot load plugins from $pipDir" }
+        $paths += $dir
+    }
     [Environment]::SetEnvironmentVariable("VLC_PLUGIN_PATH", ($paths -join ';'), "User")
 }
 

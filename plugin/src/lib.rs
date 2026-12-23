@@ -27,10 +27,9 @@ unsafe extern "C" fn open(window: *mut Window, config: *const WindowConfig) -> c
         closed: None,
         mouse: Some(mouse),
     };
-    // VLC lets the screen sleep on pause for its own window only, not for the nested one.
-    let sleep = c"disable-screensaver".as_ptr();
-    vlc::var_Create(window.cast(), sleep, vlc::VAR_BOOL);
-    vlc::var_SetChecked(window.cast(), sleep, vlc::VAR_BOOL, 0);
+    // On pause VLC lets the screen sleep for this window only, so the nested one must never
+    // keep it awake. It inherits this variable, which starts out false.
+    vlc::var_Create(window.cast(), c"disable-screensaver".as_ptr(), vlc::VAR_BOOL);
     // This module answers to "qt" too; declining the nested request passes it on to Qt.
     ASKING_QT.set(true);
     let qt = vlc::vout_window_New(window.cast(), c"qt".as_ptr(), config, &owner);

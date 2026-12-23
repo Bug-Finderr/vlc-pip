@@ -2,7 +2,7 @@
 
 Picture-in-picture for VLC 3 on Windows. The playing video leaves VLC for a small window that stays on top of everything, and goes back when you are done. Toggle it with **Ctrl+Alt+P** or **View → PiP Mode**.
 
-It is VLC's own live video, not a copy or a second player, so there is no added delay and everything still works in the small window: shortcuts, volume boost, subtitles, the right-click menu and the playlist. See [how it works](docs/ARCHITECTURE.md).
+It is VLC's own live video, not a copy or a second player, so there is no added delay, and shortcuts, volume boost, subtitles, the right-click menu and the playlist all work in the small window. See [how it works](docs/ARCHITECTURE.md).
 
 ![vlc-pip demo](docs/demo.webp)
 

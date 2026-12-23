@@ -314,8 +314,8 @@ impl Pip {
         };
         self.video_seen.set(now);
         self.main.set(GetAncestor(video.qt, GA_ROOT));
-        hide(self.main.get());
         hold_fullscreen(video.window);
+        hide(self.main.get());
         if self.drag.get().is_none() {
             self.follow_shape(pip, video.frame);
             self.hide_idle_cursor(pip, now);
@@ -469,7 +469,7 @@ fn point(lp: LPARAM) -> POINT {
 
 unsafe fn place(window: HWND, r: &RECT) {
     let (w, h) = (r.right - r.left, r.bottom - r.top);
-    unsafe { SetWindowPos(window, null_mut(), r.left, r.top, w, h, SWP_NOZORDER | SWP_NOACTIVATE) };
+    SetWindowPos(window, null_mut(), r.left, r.top, w, h, SWP_NOZORDER | SWP_NOACTIVATE);
 }
 
 unsafe fn window_rect(window: HWND) -> RECT {

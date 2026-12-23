@@ -54,7 +54,6 @@ pub struct Window {
 }
 
 #[repr(C)]
-#[derive(Clone, Copy)]
 pub struct WindowOwner {
     pub sys: *mut c_void,
     pub resized: Option<unsafe extern "C" fn(*mut Window, c_uint, c_uint)>,

@@ -39,7 +39,7 @@ Entering PiP moves the frame to the floating window and leaving moves it back. T
 
 - VLC finds plugins outside its own folder only through the `VLC_PLUGIN_PATH` environment variable, which it cannot read if it holds non-ASCII letters. The installer sets it for the user, in short 8.3 form when needed.
 - All 3.0.x versions share one plugin ABI. VLC 4 has a different one and draws video without a child window, so it needs a new plugin.
-- The plugin runs inside VLC: a panic or a bad pointer closes VLC. Window calls stay on the floating window's own thread, and Qt's thread never waits for it.
+- The plugin runs inside VLC: a panic or a bad pointer closes VLC. Window calls stay on the floating window's own thread, which Qt's thread reaches only by posting.
 - With `--vout=gl` on AMD graphics, VLC 3.0.24 sometimes crashes on exit after its window was resized. It does so without this plugin too.
 
 ## Development
