@@ -1,6 +1,6 @@
 import AppKit
 
-// `VLCPiP toggle` pokes the running menu-bar app (for scripts, or a VLC Lua menu entry).
+// `VLCPiP toggle` pokes the running menu-bar app (for scripts).
 if CommandLine.arguments.dropFirst().first == "toggle" {
     DistributedNotificationCenter.default().postNotificationName(toggleNotification, object: nil, userInfo: nil,
                                                                  deliverImmediately: true)

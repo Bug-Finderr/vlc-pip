@@ -37,7 +37,8 @@ prompt. The build is ad-hoc signed, so macOS asks for Screen Recording again aft
   AVFoundation for MP4/MOV and others), so the PiP opens at the right shape. A detector
   checks the screen: picture where bars should be (an aspect ratio forced in VLC) wins at
   once; extra bars (letterboxing encoded in the file, or streams with no file) must hold
-  a standard shape over 10 s of footage, so dark scenes never crop the picture.
+  a standard shape for about 10 s of footage, or 5 s when the real shape is unknown, so
+  dark scenes don't crop the picture.
 - When playback stops, the PiP holds the last real frame and resumes with the next video.
   Quitting VLC ends the PiP; the app stays in the menu bar.
 
