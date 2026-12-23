@@ -1,12 +1,10 @@
 # vlc-pip
 
-Picture-in-picture for VLC 3 on Windows and Linux. The playing video leaves VLC for a small window that stays on top of everything, and goes back when you are done. Toggle it with **Ctrl+Alt+P** or **View → PiP Mode**.
+Picture-in-picture for VLC 3 on Windows, macOS and Linux. The playing video leaves VLC for a small window that stays on top of everything, and goes back when you are done. Toggle it with **Ctrl+Alt+P** (**⌃⌥P** on a Mac) or **View → PiP Mode** (**Video → PiP Mode** on a Mac).
 
 It is VLC's own live video, not a copy or a second player, so there is no added delay, and shortcuts, volume boost, subtitles, the right-click menu and the playlist all work in the small window. See [how it works](docs/ARCHITECTURE.md).
 
 https://github.com/user-attachments/assets/c7d427d2-528d-4d21-a1e3-d2d17ec15d27
-
-On macOS 14+, a separate menu-bar app mirrors VLC video into the system Picture in Picture window. It requires VLC 3.x, Screen Recording permission, and permission to control VLC. See [macOS setup and controls](macos/README.md) for the download and source-build options.
 
 ## Install on Windows
 
@@ -17,15 +15,34 @@ You need Windows 10 or 11 and the 64-bit VLC 3.
 
 A VLC update can remove it. If PiP disappears after one, copy the folders again. To remove it yourself, close VLC and delete `plugins\video_output\libpip_plugin.dll` and `lua\extensions\pip.lua` from the same folder.
 
+## Install on macOS
+
+You need VLC 3 for Apple silicon or Intel. Close VLC, then paste this into Terminal:
+
+```sh
+curl -L https://github.com/Bug-Finderr/vlc-pip/releases/latest/download/vlc-pip-macos.tar.gz | tar -xz -C ~/Library
+launchctl bootstrap gui/$UID ~/Library/LaunchAgents/io.github.bug-finderr.vlc-pip.plist
+```
+
+macOS then says that "sh" can run in the background. That is one command at login that tells VLC where the plugin is, because macOS does not open a VLC with files added inside it. A VLC update does not remove it.
+
+To remove it, close VLC and run:
+
+```sh
+launchctl bootout gui/$UID/io.github.bug-finderr.vlc-pip
+launchctl unsetenv VLC_PLUGIN_PATH
+rm -r ~/Library/LaunchAgents/io.github.bug-finderr.vlc-pip.plist ~/Library/Application\ Support/vlc-pip
+```
+
 ## Install on Linux
 
 You need VLC 3 from your distribution or Flathub. The Snap package cannot load other plugins.
 
-Close VLC, then copy `libpip_plugin.so` and `pip.lua` from the [latest release](https://github.com/Bug-Finderr/vlc-pip/releases):
+Close VLC, then download the [latest release](https://github.com/Bug-Finderr/vlc-pip/releases) for your processor and copy its two files:
 
 | VLC from | `libpip_plugin.so` goes in | `pip.lua` goes in |
 | --- | --- | --- |
-| Debian, Ubuntu | `/usr/lib/x86_64-linux-gnu/vlc/plugins/video_output` | `~/.local/share/vlc/lua/extensions` |
+| Debian, Ubuntu | `/usr/lib/x86_64-linux-gnu/vlc/plugins/video_output`, or `aarch64-linux-gnu` on ARM | `~/.local/share/vlc/lua/extensions` |
 | Fedora | `/usr/lib64/vlc/plugins/video_output` | `~/.local/share/vlc/lua/extensions` |
 | Arch | `/usr/lib/vlc/plugins/video_output` | `~/.local/share/vlc/lua/extensions` |
 | Flathub | `~/.local/share/vlc/plugins` | `~/.var/app/org.videolan.VLC/data/vlc/lua/extensions` |
@@ -36,7 +53,7 @@ For Flathub, also run this once:
 flatpak override --user --env=VLC_PLUGIN_PATH=$HOME/.local/share/vlc/plugins org.videolan.VLC
 ```
 
-In GNOME on Wayland, Ctrl+Alt+P works while VLC or the small window has the focus.
+In GNOME on Wayland, Ctrl+Alt+P works while VLC or the small window has the focus. The menu always works.
 
 ## Use
 
@@ -45,9 +62,9 @@ In GNOME on Wayland, Ctrl+Alt+P works while VLC or the small window has the focu
 - **Volume**: scroll over it. **Ctrl+scroll** changes the subtitle size.
 - **Everything else**: click it once, then use any VLC shortcut, or right-click for VLC's menu.
 
-The window takes the shape of each video in the playlist and closes when nothing is playing. F and double-click do not go fullscreen while it floats.
+The window takes the shape of each video in the playlist and closes when nothing is playing. Fullscreen shortcuts and double-click do nothing while it floats.
 
-The size and the nearest corner are remembered in `%APPDATA%\vlc\pip.txt`, or `~/.config/vlc/pip.txt` on Linux, for example `w=640 c=br m=16`: the width, the corner (`tl`, `tr`, `bl`, `br`) and the gap to the screen edge.
+The size and the nearest corner are remembered in `pip.txt` in VLC's settings folder (`%APPDATA%\vlc`, `~/Library/Application Support/org.videolan.vlc` or `~/.config/vlc`), for example `w=640 c=br m=16`: the width, the corner (`tl`, `tr`, `bl`, `br`) and the gap to the screen edge.
 
 If two VLC windows play at once, Ctrl+Alt+P belongs to the one that started first. The menu works in both.
 

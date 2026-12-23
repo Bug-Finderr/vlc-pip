@@ -559,7 +559,7 @@ impl Pip {
             self.withdraw(main)?;
         }
         if state.drag.is_none() {
-            self.follow_shape(state, video)?;
+            self.follow_shape(state)?;
             if state.pointer_moved.elapsed() > CURSOR_IDLE {
                 self.set_cursor(state, self.no_cursor)?;
             }
@@ -567,7 +567,7 @@ impl Pip {
         Ok(())
     }
 
-    fn follow_shape(&self, state: &mut State, video: Video) -> Result<()> {
+    fn follow_shape(&self, state: &mut State) -> Result<()> {
         let Some(shape) = picture_size() else { return Ok(()) };
         if shape == state.shape {
             return Ok(());

@@ -60,3 +60,30 @@ jobs:
         with:
           name: vlc-pip-macos
           path: vlc-pip-macos.tar.gz
+
+  linux:
+    strategy:
+      matrix:
+        include:
+          - { runner: ubuntu-22.04, name: x64 }
+          - { runner: ubuntu-22.04-arm, name: arm64 }
+    runs-on: ${{ matrix.runner }} # an old one, because the plugin needs at least its glibc
+    defaults:
+      run:
+        working-directory: plugin
+    steps:
+      - uses: actions/checkout@v6
+      - run: rustup update stable
+      - run: cargo clippy --all-targets -- -D warnings
+      - run: cargo test
+      - run: cargo build --release
+      - name: Stage package
+        working-directory: .
+        run: |
+          mkdir package
+          cp plugin/target/release/*.so package/libpip_plugin.so
+          cp lua/extensions/pip.lua LICENSE package
+      - uses: actions/upload-artifact@v7
+        with:
+          name: vlc-pip-linux-${{ matrix.name }}
+          path: package
