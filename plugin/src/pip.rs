@@ -191,7 +191,11 @@ unsafe extern "system" fn window_proc(pip: HWND, message: u32, wp: WPARAM, lp: L
             TOGGLE | WM_HOTKEY => state.enter(pip),
             REFILL => state.fill(),
             WM_SIZE => state.fill(),
-            WM_TIMER => state.tick(pip),
+            WM_TIMER if is_active() => state.tick(pip),
+            WM_TIMER if is_hidden(state.main.get()) => show(state.main.get()),
+            WM_TIMER => {
+                KillTimer(pip, 0);
+            }
             WM_CLOSE if is_active() => state.leave(pip, true),
             WM_CLOSE => {}
             WM_NCHITTEST => return hit_test(pip, point(lp)),
@@ -274,7 +278,6 @@ impl Pip {
     }
 
     unsafe fn leave(&self, pip: HWND, activate: bool) {
-        KillTimer(pip, 0);
         ACTIVE.store(false, Relaxed);
         match self.video.get() {
             Some(video) => {
@@ -287,7 +290,7 @@ impl Pip {
             }
         }
         let main = self.main.get();
-        SetWindowRgn(main, null_mut(), 1);
+        show(main);
         if activate {
             if IsIconic(main) != 0 {
                 ShowWindowAsync(main, SW_RESTORE);
@@ -407,12 +410,21 @@ impl Pip {
 /// An empty region keeps VLC's window able to take the keyboard and show its dialogs,
 /// which a minimized or cloaked window cannot.
 unsafe fn hide(main: HWND) {
-    if GetWindowRgnBox(main, &mut zeroed()) != NULLREGION {
+    if !is_hidden(main) {
         SetWindowRgn(main, CreateRectRgn(0, 0, 0, 0), 1);
     }
     if IsIconic(main) != 0 {
         ShowWindowAsync(main, SW_SHOWNOACTIVATE);
     }
+}
+
+/// Windows can report success and still keep the empty region, so the timer checks.
+unsafe fn show(main: HWND) {
+    SetWindowRgn(main, null_mut(), 1);
+}
+
+unsafe fn is_hidden(main: HWND) -> bool {
+    GetWindowRgnBox(main, &mut zeroed()) == NULLREGION
 }
 
 /// VLC flips its fullscreen switches before asking for a window that was refused.

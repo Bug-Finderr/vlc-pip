@@ -172,6 +172,19 @@ fn floats_and_returns() {
 }
 
 #[test]
+fn survives_quick_toggles() {
+    let vlc = Vlc::play(&[WIDE]);
+    for _ in 0..60 {
+        vlc.press_hotkey();
+        std::thread::sleep(Duration::from_millis(100));
+        vlc.press_hotkey();
+        eventually("VLC is visible again", || !vlc.floating() && paints(vlc.main));
+    }
+    assert!(moving(rect(vlc.main)));
+    vlc.quit();
+}
+
+#[test]
 fn follows_the_playlist() {
     let vlc = Vlc::play(&[WIDE, ":stop-time=5", TALL, ":stop-time=5"]);
     let before = bounds(vlc.main);
