@@ -68,6 +68,18 @@ The size and the nearest corner are remembered in `pip.txt` in VLC's settings fo
 
 If two VLC windows play at once, Ctrl+Alt+P belongs to the one that started first. The menu works in both.
 
+## Tested on
+
+Version 3.0.0 with VLC 3.0.24, using a real mouse and keyboard or injected input, and judged by what is on screen.
+
+| System | Tested | Not tested |
+| --- | --- | --- |
+| Windows | Windows 11, and Windows Server on every change | Windows 10, several monitors |
+| macOS | macOS 15 on Apple silicon, and the Intel version through Rosetta | macOS 26, a real Intel Mac, several monitors |
+| Linux | GNOME and KDE on Wayland, XFCE and openbox on X11, all in Debian 13 containers. Shorter checks in Fedora, Arch, Flathub and ARM Debian | A real PC with its own graphics card, Ubuntu |
+
+Every change is built and linted on all three systems, but only Windows runs VLC automatically. The macOS and Linux checks are run by hand.
+
 ## Contributing
 
 Issues are welcome.
