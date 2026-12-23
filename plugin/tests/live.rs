@@ -199,8 +199,7 @@ fn follows_the_playlist() {
     let now = rect(vlc.pip());
     assert_eq!((now.right, now.bottom), (corner.right, corner.bottom));
 
-    eventually("the window closes once nothing plays", || !vlc.floating());
-    assert!(paints(vlc.main));
+    eventually("the window closes once nothing plays", || !vlc.floating() && paints(vlc.main));
     assert_eq!((bounds(vlc.main).0, bounds(vlc.main).1), (before.0, before.1));
     vlc.quit();
 }
