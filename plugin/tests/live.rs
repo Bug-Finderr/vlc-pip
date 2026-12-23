@@ -65,13 +65,17 @@ impl Vlc {
             port,
             _turn: turn,
         };
-        eventually("VLC plays the video in its window", || {
+        eventually("VLC opens", || {
             vlc.main = window_of(vlc.process.id(), "Qt5QWindowIcon");
-            !vlc.main.is_null() && moving(rect(vlc.main))
+            !vlc.main.is_null()
         });
+        // No other window may cover what the tests look at.
+        let stay = SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE;
+        unsafe { SetWindowPos(vlc.main, HWND_TOPMOST, 0, 0, 0, 0, stay) };
         // VLC ignores keys right after it starts.
         let played = |time: &str| time.trim().parse().is_ok_and(|seconds: u32| seconds > 0);
         eventually("a second has played", || vlc.ask("get_time").lines().any(played));
+        eventually("VLC shows the video in its window", || moving(rect(vlc.main)));
         vlc
     }
 
@@ -236,7 +240,7 @@ fn stays_small_from_fullscreen() {
 
 #[test]
 fn works_with_every_video_output() {
-    for output in ["--vout=direct3d11", "--vout=direct3d9", "--vout=gl"] {
+    for output in ["--vout=direct3d11", "--vout=direct3d9", "--vout=wingdi"] {
         let vlc = Vlc::play(&[output, WIDE]);
         vlc.enter();
         vlc.leave();
