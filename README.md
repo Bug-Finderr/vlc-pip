@@ -4,7 +4,7 @@ Picture-in-picture for VLC 3 on Windows. The playing video leaves VLC for a smal
 
 It is VLC's own live video, not a copy or a second player, so there is no added delay, and shortcuts, volume boost, subtitles, the right-click menu and the playlist all work in the small window. See [how it works](docs/ARCHITECTURE.md).
 
-![vlc-pip demo](docs/demo.webp)
+https://github.com/user-attachments/assets/3cc0e798-13d8-4822-8362-bf9ff767a84f
 
 On macOS 14+, a separate menu-bar app mirrors VLC video into the system Picture in Picture window. It requires VLC 3.x, Screen Recording permission, and permission to control VLC. See [macOS setup and controls](macos/README.md) for the download and source-build options.
 
