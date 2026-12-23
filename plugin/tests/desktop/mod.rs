@@ -56,7 +56,6 @@ pub fn topmost(window: HWND) -> bool {
     unsafe { GetWindowLongW(window, GWL_EXSTYLE) as u32 & WS_EX_TOPMOST != 0 }
 }
 
-/// False for a window whose region is empty.
 pub fn paints(window: HWND) -> bool {
     unsafe { visible(window) && GetWindowRgnBox(window, &mut zeroed()) != NULLREGION }
 }
