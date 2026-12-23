@@ -16,7 +16,7 @@ pub const KEY_WHEEL_DOWN: i64 = 0x00F1_0000;
 pub const KEY_WHEEL_LEFT: i64 = 0x00F2_0000;
 pub const KEY_WHEEL_RIGHT: i64 = 0x00F3_0000;
 
-/// What `Window::handle` is: an X11 window, an HWND or an NSView.
+/// What `Window::handle` is: an HWND, an NSView or a 32-bit X11 window ID.
 pub const WINDOW_KIND: c_uint = if cfg!(windows) {
     2
 } else if cfg!(target_os = "macos") {
@@ -55,7 +55,6 @@ pub struct Object {
 pub struct Window {
     pub obj: Object,
     pub kind: c_uint,
-    /// An HWND, or a 32-bit X11 window ID in the same place.
     pub handle: *mut c_void,
     display: *mut c_void,
     pub control: Option<unsafe extern "C" fn(*mut Window, c_int, VaList) -> c_int>,

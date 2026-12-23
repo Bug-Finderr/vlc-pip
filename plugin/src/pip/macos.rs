@@ -48,9 +48,8 @@ impl Drop for Vout {
 struct Pip {
     panel: Retained<Panel>,
     video: RefCell<Option<Video>>,
-    /// VLC's window, kept past the end of the video to bring it back.
-    main: RefCell<Option<Retained<NSWindow>>>,
-    main_frame: Cell<NSRect>,
+    /// Where VLC's window was, unless it had to leave a fullscreen Space.
+    main_frame: Cell<Option<NSRect>>,
     was_fullscreen: Cell<bool>,
     config: Cell<Config>,
     shape: Cell<(i32, i32)>,
@@ -73,12 +72,6 @@ define_class!(
         #[unsafe(method(canBecomeKeyWindow))]
         fn can_become_key(&self) -> bool {
             true
-        }
-
-        /// VLC's video view asks its window this.
-        #[unsafe(method(fullscreen))]
-        fn fullscreen(&self) -> bool {
-            false
         }
 
         #[unsafe(method(pipToggle:))]
@@ -118,6 +111,19 @@ define_class!(
         #[unsafe(method(mouseDownCanMoveWindow))]
         fn mouse_down_can_move_window(&self) -> bool {
             true
+        }
+
+        /// Only the first responder hears of mouse movement, which the picture needs. VLC gives
+        /// that role to its video view's child, which is this one now.
+        #[unsafe(method(becomeFirstResponder))]
+        fn become_first_responder(&self) -> bool {
+            later(Duration::ZERO, Pip::focus_picture);
+            true
+        }
+
+        #[unsafe(method(didAddSubview:))]
+        fn did_add_subview(&self, _: &NSView) {
+            later(Duration::ZERO, Pip::focus_picture);
         }
 
         #[unsafe(method(performKeyEquivalent:))]
@@ -241,8 +247,7 @@ impl Pip {
         Self {
             panel,
             video: RefCell::new(None),
-            main: RefCell::new(None),
-            main_frame: Cell::new(NSRect::ZERO),
+            main_frame: Cell::new(None),
             was_fullscreen: Cell::new(false),
             config: Cell::new(Config::DEFAULT),
             shape: Cell::new((16, 9)),
@@ -289,6 +294,12 @@ impl Pip {
         }
     }
 
+    /// Usually VLC's main window, but without window decorations a video has one of its own.
+    fn main(&self) -> Retained<NSWindow> {
+        let own = self.host_view().and_then(|view| view.window());
+        own.unwrap_or_else(|| unsafe { vlc_main_window() })
+    }
+
     fn host_view(&self) -> Option<Retained<NSView>> {
         self.video.borrow().as_ref().map(|v| v.host_view.clone())
     }
@@ -303,13 +314,11 @@ impl Pip {
 
     fn enter(&self) {
         let vout = self.video.borrow().as_ref().map(|v| v.vout.0).expect("video");
-        let main = unsafe { vlc_main_window() };
-        self.was_fullscreen.set(unsafe { msg_send![&main, fullscreen] });
-        if self.was_fullscreen.get() {
-            unsafe { leave_fullscreen(&main) };
-        }
+        self.was_fullscreen.set(unsafe { leave_fullscreen() });
+        let main = self.main();
+        let in_space = main.styleMask().contains(NSWindowStyleMask::FullScreen);
+        self.main_frame.set((!in_space).then(|| main.frame()));
         let screen = main.screen();
-        *self.main.borrow_mut() = Some(main);
         ACTIVE.store(true, Relaxed);
         unsafe { vlc::hold_fullscreen(vout, false) };
 
@@ -328,7 +337,7 @@ impl Pip {
         ACTIVE.store(false, Relaxed);
         self.fill_host();
         self.panel.orderOut(None);
-        let main = self.main.borrow_mut().take().expect("VLC's window");
+        let main = self.main();
         if activate {
             #[allow(deprecated)] // its replacement needs macOS 14
             NSApplication::sharedApplication(self.panel.mtm()).activateIgnoringOtherApps(true);
@@ -336,9 +345,11 @@ impl Pip {
         } else {
             main.orderFront(None);
         }
-        // Showing a window that fills the screen shrinks it.
-        main.setFrame_display(self.main_frame.get(), true);
         let vout = self.video.borrow().as_ref().map(|v| v.vout.0);
+        if let (Some(_), Some(frame)) = (vout, self.main_frame.get()) {
+            // Stage Manager shrinks a window that fills the screen when it is shown.
+            main.setFrame_display(frame, true);
+        }
         match vout {
             Some(vout) if self.was_fullscreen.get() => unsafe { vlc::hold_fullscreen(vout, true) },
             Some(_) => {}
@@ -348,10 +359,24 @@ impl Pip {
 
     /// The user clicked VLC's Dock icon or picked its window from a menu.
     fn brought_back(&self, window: Option<Retained<AnyObject>>) {
-        let main = self.main.borrow().as_ref().map(|m| Retained::as_ptr(m) as usize);
-        let same = main.is_some() && main == window.map(|w| Retained::as_ptr(&w) as usize);
-        if same && is_active() && self.video.borrow().is_some() {
+        if !is_active() || self.video.borrow().is_none() {
+            return;
+        }
+        let main = Retained::as_ptr(&self.main()) as usize;
+        if window.is_some_and(|w| Retained::as_ptr(&w) as usize == main) {
             self.leave(true);
+        }
+    }
+
+    fn focus_picture(&self) {
+        let video = self.video.borrow();
+        let Some(Video { frame, .. }) = &*video else { return };
+        let (Some(window), Some(picture)) = (frame.window(), frame.subviews().firstObject()) else {
+            return;
+        };
+        let first = window.firstResponder().map(|r| Retained::as_ptr(&r) as usize);
+        if first == Some(Retained::as_ptr(frame) as usize) {
+            window.makeFirstResponder(Some(&picture));
         }
     }
 
@@ -372,16 +397,20 @@ impl Pip {
         round(frame, 0.0);
         frame.setFrame(host_view.bounds());
         host_view.addSubview(frame);
+        if let (Some(window), Some(picture)) = (frame.window(), frame.subviews().firstObject()) {
+            window.makeFirstResponder(Some(&picture));
+        }
     }
 
     fn hide_main(&self) {
-        let main = self.main.borrow().clone();
-        let Some(main) = main.filter(|_| is_active()) else { return };
+        if !is_active() {
+            return;
+        }
+        let main = self.main();
         if main.styleMask().contains(NSWindowStyleMask::FullScreen) {
             // Its own Space is still closing.
             later(Duration::from_millis(100), Pip::hide_main);
         } else {
-            self.main_frame.set(main.frame());
             main.orderOut(None);
         }
     }
@@ -453,12 +482,17 @@ unsafe fn vlc_main_window() -> Retained<NSWindow> {
     msg_send![&vlc_main(), mainWindow]
 }
 
-unsafe fn leave_fullscreen(main: &NSWindow) {
+unsafe fn leave_fullscreen() -> bool {
+    let main = vlc_main_window();
+    if !msg_send![&main, fullscreen] {
+        return false;
+    }
     if msg_send![&vlc_main(), nativeFullscreenMode] {
         main.toggleFullScreen(None);
     } else {
-        let _: () = msg_send![main, leaveFullscreenWithAnimation: false];
+        let _: () = msg_send![&main, leaveFullscreenWithAnimation: false];
     }
+    true
 }
 
 unsafe fn add_menu_items(panel: &Panel, mtm: MainThreadMarker) {

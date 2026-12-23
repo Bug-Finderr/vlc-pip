@@ -15,20 +15,30 @@ mod vlc;
 use std::cell::Cell;
 use std::ffi::{CStr, VaList, c_int, c_uint, c_void};
 use std::ptr::null_mut;
+use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 
 use vlc::{Window, WindowConfig, WindowOwner};
 
 /// The interface that normally provides the window.
 const HOST: &CStr = if cfg!(target_os = "macos") { c"macosx" } else { c"qt" };
 
+/// Set while a video uses this module. VLC gives any other, such as a visualization, its own window.
+static TAKEN: AtomicBool = AtomicBool::new(false);
+
 thread_local! {
     static ASKING_HOST: Cell<bool> = const { Cell::new(false) };
 }
 
 unsafe extern "C" fn open(window: *mut Window, config: *const WindowConfig) -> c_int {
-    if ASKING_HOST.get() || (*config).is_standalone {
+    if ASKING_HOST.get() || (*config).is_standalone || TAKEN.swap(true, Relaxed) {
         return vlc::FAILURE;
     }
+    let result = wrap(window, config);
+    TAKEN.store(result == vlc::SUCCESS, Relaxed);
+    result
+}
+
+unsafe fn wrap(window: *mut Window, config: *const WindowConfig) -> c_int {
     let owner = WindowOwner {
         sys: window.cast(),
         resized: Some(resized),
@@ -61,6 +71,7 @@ unsafe extern "C" fn open(window: *mut Window, config: *const WindowConfig) -> c
 unsafe extern "C" fn close(window: *mut Window) {
     pip::detach();
     vlc::vout_window_Delete((*window).sys.cast());
+    TAKEN.store(false, Relaxed);
 }
 
 unsafe extern "C" fn control(window: *mut Window, query: c_int, args: VaList) -> c_int {
@@ -105,7 +116,7 @@ pub unsafe extern "C" fn vlc_entry__3_0_0f(set: vlc::SetProperty, plugin: *mut c
     set(plugin, module, vlc::MODULE_SHORTCUT, 1usize, [HOST.as_ptr()].as_ptr());
     set(plugin, module, vlc::MODULE_OPEN, c"open".as_ptr(), open as *const c_void);
     set(plugin, module, vlc::MODULE_CLOSE, c"close".as_ptr(), close as *const c_void);
-    // The floating window's thread outlives every video.
+    // The floating window outlives every video.
     set(plugin, module, vlc::MODULE_NO_UNLOAD);
     vlc::SUCCESS
 }

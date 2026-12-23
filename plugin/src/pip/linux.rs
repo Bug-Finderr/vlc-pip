@@ -33,7 +33,6 @@ const DRAG_THRESHOLD: i32 = 4;
 const LATIN_P: u32 = 0x70;
 const USUAL_P_KEY: Keycode = 33;
 const ALL_DESKTOPS: u32 = u32::MAX;
-const NORMAL_STATE: u32 = 1;
 /// EWMH's "a pager asks", which window managers obey without a recent click in VLC.
 const FROM_PAGER: u32 = 2;
 const REMOVE_STATE: u32 = 0;
@@ -55,6 +54,7 @@ x11rb::atom_manager! {
         _MOTIF_WM_HINTS,
         _NET_ACTIVE_WINDOW,
         _NET_CURRENT_DESKTOP,
+        _NET_FRAME_EXTENTS,
         _NET_WM_DESKTOP,
         _NET_WM_NAME,
         _NET_WM_STATE,
@@ -126,6 +126,8 @@ struct Main {
     managed: bool,
     states: Vec<Atom>,
     desktop: Option<u32>,
+    /// The sizes of its title bar and borders.
+    decorations: Vec<u32>,
 }
 
 struct Drag {
@@ -384,6 +386,7 @@ impl Pip {
             managed: self.is_managed(window)?,
             states: self.get(window, atoms._NET_WM_STATE)?,
             desktop: self.get(window, atoms._NET_WM_DESKTOP)?.first().copied(),
+            decorations: Vec::new(),
             place,
         };
         state.main = Some(main);
@@ -403,6 +406,7 @@ impl Pip {
             && main.managed
         {
             main.place = self.normal_place(main)?;
+            main.decorations = self.get(window, atoms._NET_FRAME_EXTENTS)?;
             self.withdraw(window)?;
             self.wait_for(|| Ok(!self.is_managed(window)?))?;
             self.set(window, atoms._NET_WM_STATE, AtomEnum::ATOM, &main.states)?;
@@ -448,10 +452,8 @@ impl Pip {
         let (fullscreen, minimized) =
             (self.atoms._NET_WM_STATE_FULLSCREEN, self.atoms._NET_WM_STATE_HIDDEN);
         let mut states = main.states.clone();
-        states.retain(|&s| s != fullscreen && s != minimized);
-        if FULLSCREEN.load(Relaxed) && state.video.is_some() {
-            states.push(fullscreen);
-        }
+        let ended = FULLSCREEN.load(Relaxed) && state.video.is_none();
+        states.retain(|&s| s != minimized && !(s == fullscreen && ended));
         // VLC resizes its window for the next video even while it is hidden.
         let now = self.place_of(main.window)?;
         let Rect { left, top, .. } = main.place;
@@ -460,16 +462,16 @@ impl Pip {
             place.right = left + now.right - now.left;
             place.bottom = top + now.bottom - now.top;
         }
-        let filling = self.filling_states();
-        let plain: Vec<Atom> =
-            states.iter().copied().filter(|s| !filling.as_flattened().contains(s)).collect();
+        let (filling, plain): (Vec<Atom>, Vec<Atom>) =
+            states.into_iter().partition(|&state| self.fills_screen(&[state]));
+        let decorations = self.atoms._NET_FRAME_EXTENTS;
+        self.conn.delete_property(main.window, decorations)?;
         self.show(main.window, &place, &plain, main.desktop)?;
-        // GNOME cannot maximize a window that is not on screen yet.
+        // GNOME cannot maximize a window before it is on screen and has its title bar.
         self.wait_for(|| {
-            Ok(self.get(main.window, self.atoms.WM_STATE)?.first() == Some(&NORMAL_STATE))
+            let same = self.get(main.window, decorations)? == main.decorations;
+            Ok(same && self.is_managed(main.window)?)
         })?;
-        let filling: Vec<Atom> =
-            states.iter().copied().filter(|s| filling.as_flattened().contains(s)).collect();
         self.wait_for(|| {
             let now = self.get(main.window, self.atoms._NET_WM_STATE)?;
             let done = filling.iter().all(|s| now.contains(s));
@@ -705,9 +707,16 @@ impl Pip {
     /// Only the window manager knows where a maximized or fullscreen window belongs, so this has
     /// it put back first.
     fn normal_place(&self, main: &Main) -> Result<Rect> {
+        let decorations = self.atoms._NET_FRAME_EXTENTS;
+        let fullscreen = main.states.contains(&self.atoms._NET_WM_STATE_FULLSCREEN);
+        let bare = self.get(main.window, decorations)?;
         self.change_filling(main.window, REMOVE_STATE, &main.states)?;
         if self.fills_screen(&main.states) {
-            self.wait_for(|| Ok(self.place_of(main.window)? != main.place))?;
+            // GNOME gives a window its title bar back a moment after its size.
+            self.wait_for(|| {
+                let decorated = !fullscreen || self.get(main.window, decorations)? != bare;
+                Ok(decorated && self.place_of(main.window)? != main.place)
+            })?;
         }
         self.place_of(main.window)
     }
