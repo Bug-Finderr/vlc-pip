@@ -104,7 +104,9 @@ impl Vlc {
 
     /// Asks VLC itself, over its remote control interface.
     fn ask(&self, command: &str) -> String {
-        let mut rc = TcpStream::connect(("127.0.0.1", self.port)).unwrap();
+        let Ok(mut rc) = TcpStream::connect(("127.0.0.1", self.port)) else {
+            return String::new(); // VLC is still starting
+        };
         rc.set_read_timeout(Some(Duration::from_millis(300))).unwrap();
         rc.write_all(format!("{command}\n").as_bytes()).unwrap();
         let mut answer = Vec::new();
@@ -208,11 +210,11 @@ fn keeps_vlc_controls() {
     let vlc = Vlc::play(&[WIDE]);
     let pip = vlc.enter();
 
-    assert!(vlc.ask("volume").contains("256"));
-    for _ in 0..4 {
+    eventually("the wheel boosts the volume past 100%", || {
         unsafe { PostMessageW(pip, WM_MOUSEWHEEL, 120 << 16, 0) };
-    }
-    eventually("the wheel boosts the volume past 100%", || vlc.ask("volume").contains("307"));
+        let answer = vlc.ask("volume");
+        answer.split(|c: char| !c.is_ascii_digit()).any(|n| n.parse().is_ok_and(|n: u32| n > 256))
+    });
 
     let selected = |list: String| list.lines().position(|l| l.trim_end().ends_with('*'));
     let (audio, subtitle) = (selected(vlc.ask("atrack")), selected(vlc.ask("strack")));

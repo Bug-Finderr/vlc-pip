@@ -20,7 +20,9 @@ jobs:
       - run: cargo clippy --all-targets -- -D warnings
       - run: cargo build --release
       - name: Install VLC
-        run: choco install vlc -y --no-progress
+        run: |
+          curl.exe -sSfL --retry 5 -o vlc.msi https://get.videolan.org/vlc/3.0.24/win64/vlc-3.0.24-win64.msi
+          Start-Process msiexec '/i vlc.msi /qn' -Wait
       - name: Test, with the real mouse and keyboard
         run: cargo test -- --include-ignored
       - name: Stage package

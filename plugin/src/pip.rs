@@ -337,7 +337,8 @@ impl Pip {
         self.shape.set(shape);
         let work = work_area(pip);
         let size = geometry::fit(self.config.get().width, shape, &work);
-        place(pip, &Corner::nearest(&window, &work).place(size, &window));
+        let grown = Corner::nearest(&window, &work).place(size, &window);
+        place(pip, &geometry::pull_inside(&grown, &work));
     }
 
     unsafe fn hide_idle_cursor(&self, pip: HWND, now: u32) {

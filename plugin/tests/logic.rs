@@ -7,7 +7,7 @@ mod config;
 mod geometry;
 
 use config::Config;
-use geometry::{Corner, edges, fit, resize};
+use geometry::{Corner, edges, fit, pull_inside, resize};
 use windows_sys::Win32::Foundation::{POINT, RECT};
 
 const WORK: RECT = RECT { left: 0, top: 0, right: 1920, bottom: 1040 };
@@ -38,6 +38,13 @@ fn resizing_keeps_shape_and_the_opposite_side() {
     assert_eq!(drag(right, (1, 0)), (1000, 455, 640, 360));
     let bottom = RECT { bottom: 860, ..start };
     assert_eq!(drag(bottom, (0, 1)), (920, 500, 640, 360));
+}
+
+#[test]
+fn a_taller_next_video_stays_on_screen() {
+    assert_eq!(parts(pull_inside(&rect(900, 350, 480, 831), &WORK)), (900, 209, 480, 831));
+    assert_eq!(parts(pull_inside(&rect(-50, -60, 480, 270), &WORK)), (0, 0, 480, 270));
+    assert_eq!(parts(pull_inside(&rect(900, 350, 480, 270), &WORK)), (900, 350, 480, 270));
 }
 
 #[test]
