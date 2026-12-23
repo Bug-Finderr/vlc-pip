@@ -8,7 +8,7 @@ if ((Test-Path "$pipDir\pip-helper.exe") -and (Test-Path "$env:TEMP\vlc-pip.stat
 $root = Split-Path $PSScriptRoot
 $dll = "$root\libpip_plugin.dll"
 if (Test-Path "$root\plugin\Cargo.toml") {
-    cargo build --release --manifest-path "$root\plugin\Cargo.toml"
+    cargo build --release --manifest-path "$root\plugin\Cargo.toml" --config "$root\plugin\.cargo\config.toml"
     if ($LASTEXITCODE) { throw "build failed" }
     $dll = "$root\plugin\target\release\libpip_plugin.dll"
 }
