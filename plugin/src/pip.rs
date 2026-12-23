@@ -192,6 +192,8 @@ unsafe extern "system" fn window_proc(pip: HWND, message: u32, wp: WPARAM, lp: L
             REFILL => state.fill(),
             WM_SIZE => state.fill(),
             WM_TIMER => state.tick(pip),
+            WM_CLOSE if is_active() => state.leave(pip, true),
+            WM_CLOSE => {}
             WM_NCHITTEST => return hit_test(pip, point(lp)),
             WM_MOUSEACTIVATE => return MA_NOACTIVATE as LRESULT,
             WM_NCLBUTTONDOWN | WM_NCLBUTTONDBLCLK => state.press(pip, wp, lp),

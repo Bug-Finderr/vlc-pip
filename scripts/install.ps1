@@ -1,5 +1,8 @@
 . "$PSScriptRoot\common.ps1"
 Assert-VlcClosed
+if ((Test-Path "$pipDir\pip-helper.exe") -and (Test-Path "$env:TEMP\vlc-pip.state")) {
+    throw "VLC was last closed in PiP. Open and close it once to restore its window, then run this again."
+}
 
 $root = Split-Path $PSScriptRoot
 $dll = "$root\libpip_plugin.dll"
@@ -9,10 +12,10 @@ if (Test-Path "$root\plugin\Cargo.toml") {
     $dll = "$root\plugin\target\release\libpip_plugin.dll"
 }
 
-Remove-Version2
 New-Item -ItemType Directory -Force $pipDir, (Split-Path $menuEntry) | Out-Null
+Set-PluginPath
 Copy-Item $dll "$pipDir\libpip_plugin.dll"
 Copy-Item "$root\extension\pip.lua" $menuEntry
-Set-PluginPath
+Remove-Version2
 
 Write-Host "Installed. Play a video in VLC, then press Ctrl+Alt+P or use View > PiP Mode."

@@ -24,9 +24,13 @@ unsafe extern "C" fn open(window: *mut Window, config: *const WindowConfig) -> c
     let owner = WindowOwner {
         sys: window.cast(),
         resized: Some(resized),
-        closed: Some(closed),
+        closed: None,
         mouse: Some(mouse),
     };
+    // VLC lets the screen sleep on pause for its own window only, not for the nested one.
+    let sleep = c"disable-screensaver".as_ptr();
+    vlc::var_Create(window.cast(), sleep, vlc::VAR_BOOL);
+    vlc::var_SetChecked(window.cast(), sleep, vlc::VAR_BOOL, 0);
     // This module answers to "qt" too; declining the nested request passes it on to Qt.
     ASKING_QT.set(true);
     let qt = vlc::vout_window_New(window.cast(), c"qt".as_ptr(), config, &owner);
@@ -70,13 +74,6 @@ unsafe extern "C" fn resized(qt: *mut Window, width: c_uint, height: c_uint) {
     let window: *mut Window = (*qt).owner.sys.cast();
     if let Some(f) = (*window).owner.resized {
         f(window, width, height);
-    }
-}
-
-unsafe extern "C" fn closed(qt: *mut Window) {
-    let window: *mut Window = (*qt).owner.sys.cast();
-    if let Some(f) = (*window).owner.closed {
-        f(window);
     }
 }
 
